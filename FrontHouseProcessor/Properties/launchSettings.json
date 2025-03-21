@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "FrontHouseProcessor": {
+      "commandName": "Project",
+      "workingDirectory": "C:\\Users\\Developer\\SRC\\fronthouse\\FrontHouseProcessor"
+    }
+  }
+}
