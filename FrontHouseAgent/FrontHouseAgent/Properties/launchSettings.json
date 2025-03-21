@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "FrontHouseAgent": {
+      "commandName": "Project",
+      "workingDirectory": "C:\\tmp\\logs"
+    }
+  }
+}
