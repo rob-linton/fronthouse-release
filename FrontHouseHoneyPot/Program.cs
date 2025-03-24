@@ -10,15 +10,15 @@ using DotNetEnv;
 
 class Program
 {
-	static string streamName;
-	static AmazonKinesisClient kinesisClient;
+	static string? streamName;
+	static AmazonKinesisClient? kinesisClient;
 
 	class DeceptionProfile
 	{
-		public string Server { get; set; }
-		public string XPoweredBy { get; set; }
-		public string[] CookieNames { get; set; }
-		public string HtmlFlavor { get; set; }
+		public required string Server { get; set; }
+		public required string XPoweredBy { get; set; }
+		public required string[] CookieNames { get; set; }
+		public required string HtmlFlavor { get; set; }
 		public DateTime AssignedAt { get; set; }
 	}
 
@@ -202,7 +202,7 @@ class Program
 				PartitionKey = partitionKey,
 				Data = new MemoryStream(Encoding.UTF8.GetBytes(jsonPayload))
 			};
-			var response = await kinesisClient.PutRecordAsync(request);
+			var response = await kinesisClient!.PutRecordAsync(request);
 			Console.WriteLine($"[Kinesis] Sent: Seq #{response.SequenceNumber}");
 		}
 		catch (Exception ex)
