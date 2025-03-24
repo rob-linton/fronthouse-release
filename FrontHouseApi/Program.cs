@@ -1,8 +1,9 @@
-﻿using DotNetEnv; // Install the DotNetEnv NuGet package
+﻿using DotNetEnv; // For .env support
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using StackExchange.Redis;
+using Newtonsoft.Json; // Use this for JSON manipulation
 using System.Linq;
 
 // Load environment variables from the .env file
@@ -10,54 +11,199 @@ Env.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure Redis connection using the environment variable from the .env file
-var redisConnectionString = Environment.GetEnvironmentVariable("REDIS_CONNECTION_STRING") ?? "localhost:6379";
-builder.Services.AddSingleton<IConnectionMultiplexer>(sp => ConnectionMultiplexer.Connect(redisConnectionString));
+// Configure services
+builder.Services
+	.AddSingleton<IConnectionMultiplexer>(_ =>
+		ConnectionMultiplexer.Connect(Environment.GetEnvironmentVariable("REDIS_CONNECTION_STRING") ?? "localhost:6379"));
 
 var app = builder.Build();
 
-// Middleware to enforce API token and key authentication using a Redis hash
+// Middleware to enforce token+key authentication and rate limiting with logging and expiration
 app.Use(async (context, next) =>
 {
-	// Expect the token in header "X-API-Token" and the key in header "X-API-Key"
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+
+	var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+	var now = DateTime.UtcNow;
+
+	// General IP rate limiting
+	var ipRateKey = $"rate:ip:{ip}";
+	var ipRequestCount = await db.StringIncrementAsync(ipRateKey);
+	await db.KeyExpireAsync(ipRateKey, TimeSpan.FromMinutes(1));
+
+	if (ipRequestCount > 100)
+	{
+		context.Response.StatusCode = 429;
+		await context.Response.WriteAsync("Rate limit exceeded for IP. Try again later.");
+		return;
+	}
+
 	if (!context.Request.Headers.TryGetValue("X-API-Token", out var token))
 	{
-		context.Response.StatusCode = 401; // Unauthorized
+		context.Response.StatusCode = 401;
 		await context.Response.WriteAsync("API token is missing.");
 		return;
 	}
 
 	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey))
 	{
-		context.Response.StatusCode = 401; // Unauthorized
+		context.Response.StatusCode = 401;
 		await context.Response.WriteAsync("API key is missing.");
 		return;
 	}
 
-	// Validate token and key against the Redis hash "apiTokens"
-	// The hash stores token as the field and its associated key as the value.
-	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
-	var db = redis.GetDatabase();
 	var storedKey = await db.HashGetAsync("apiTokens", token.ToString());
 
-	// Check if the token exists and the stored key matches the provided key.
 	if (storedKey.IsNullOrEmpty || storedKey != apiKey.ToString())
 	{
-		context.Response.StatusCode = 403; // Forbidden
+		context.Response.StatusCode = 403;
 		await context.Response.WriteAsync("Invalid API token or key.");
 		return;
 	}
 
+	// Token expiration check (tokenExpirations is a hash: token => expiry timestamp)
+	var expiration = await db.HashGetAsync("tokenExpirations", token.ToString());
+	if (!expiration.IsNullOrEmpty && DateTime.TryParse(expiration.ToString(), out var expiryDate))
+	{
+		if (now > expiryDate)
+		{
+			context.Response.StatusCode = 403;
+			await context.Response.WriteAsync("API token has expired.");
+			return;
+		}
+	}
+
+	// Per-token rate limiting
+	var tokenRateKey = $"rate:token:{token}";
+	var tokenRequestCount = await db.StringIncrementAsync(tokenRateKey);
+	await db.KeyExpireAsync(tokenRateKey, TimeSpan.FromMinutes(1));
+
+	if (tokenRequestCount > 60)
+	{
+		context.Response.StatusCode = 429;
+		await context.Response.WriteAsync("Rate limit exceeded for token. Try again later.");
+		return;
+	}
+
+	// Basic request logging
+	var logEntry = new
+	{
+		Time = now,
+		IP = ip,
+		Token = token.ToString(),
+		Path = context.Request.Path,
+		Method = context.Request.Method
+	};
+	await db.ListLeftPushAsync("requestLogs", JsonConvert.SerializeObject(logEntry));
+	await db.ListTrimAsync("requestLogs", 0, 999); // Keep last 1000
+
 	await next();
 });
 
-// Protected endpoint to return all values from the Redis set "lookupSet"
-app.MapGet("/lookup", async (IConnectionMultiplexer redis) =>
+// Admin-only token management (requires X-Admin-Token)
+app.MapMethods("/admin/tokens", new[] { "GET", "POST", "DELETE" }, async (HttpContext context) =>
 {
+	var adminToken = Environment.GetEnvironmentVariable("ADMIN_TOKEN") ?? "supersecret";
+
+	if (!context.Request.Headers.TryGetValue("X-Admin-Token", out var suppliedToken) || suppliedToken != adminToken)
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("Admin token required.");
+		return;
+	}
+
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
-	var members = await db.SetMembersAsync("lookupSet");
+
+	if (context.Request.Method == "GET")
+	{
+		var entries = await db.HashGetAllAsync("apiTokens");
+		var result = entries.ToDictionary(e => e.Name.ToString(), e => e.Value.ToString());
+		var json = JsonConvert.SerializeObject(result, Formatting.Indented);
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(json);
+	}
+	else if (context.Request.Method == "POST")
+	{
+		var body = await new StreamReader(context.Request.Body).ReadToEndAsync();
+		var obj = JsonConvert.DeserializeObject<Dictionary<string, string>>(body);
+
+		if (obj != null && obj.TryGetValue("token", out var token) && obj.TryGetValue("key", out var key))
+		{
+			await db.HashSetAsync("apiTokens", token, key);
+
+			// Optional: support token expiration
+			if (obj.TryGetValue("expires", out var expires) && DateTime.TryParse(expires, out var expiry))
+			{
+				await db.HashSetAsync("tokenExpirations", token, expiry.ToString("o"));
+			}
+
+			context.Response.StatusCode = 201;
+			await context.Response.WriteAsync("Token added.");
+		}
+		else
+		{
+			context.Response.StatusCode = 400;
+			await context.Response.WriteAsync("Invalid request payload.");
+		}
+	}
+	else if (context.Request.Method == "DELETE")
+	{
+		var body = await new StreamReader(context.Request.Body).ReadToEndAsync();
+		var obj = JsonConvert.DeserializeObject<Dictionary<string, string>>(body);
+
+		if (obj != null && obj.TryGetValue("token", out var token))
+		{
+			await db.HashDeleteAsync("apiTokens", token);
+			await db.HashDeleteAsync("tokenExpirations", token);
+			await context.Response.WriteAsync("Token deleted.");
+		}
+		else
+		{
+			context.Response.StatusCode = 400;
+			await context.Response.WriteAsync("Token field is required.");
+		}
+	}
+});
+
+// Define the /lookup endpoint for URLs
+app.MapGet("/lookup", async (HttpContext context) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	var members = await db.SetMembersAsync("lookupUrls");
 	var result = members.Select(m => m.ToString()).ToList();
-	return Results.Json(result);
+	var json = JsonConvert.SerializeObject(result, Formatting.Indented);
+
+	context.Response.ContentType = "application/json";
+	await context.Response.WriteAsync(json);
+});
+
+// Define the /lookup/ips endpoint
+app.MapGet("/lookup/ips", async (HttpContext context) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	var members = await db.SetMembersAsync("lookupIps");
+	var result = members.Select(m => m.ToString()).ToList();
+	var json = JsonConvert.SerializeObject(result, Formatting.Indented);
+
+	context.Response.ContentType = "application/json";
+	await context.Response.WriteAsync(json);
+});
+
+// Define the /lookup/urls endpoint (duplicate of /lookup)
+app.MapGet("/lookup/urls", async (HttpContext context) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	var members = await db.SetMembersAsync("lookupUrls");
+	var result = members.Select(m => m.ToString()).ToList();
+	var json = JsonConvert.SerializeObject(result, Formatting.Indented);
+
+	context.Response.ContentType = "application/json";
+	await context.Response.WriteAsync(json);
 });
 
 app.Run();

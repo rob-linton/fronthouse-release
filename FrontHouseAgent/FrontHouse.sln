@@ -3,13 +3,11 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.10.35013.160
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseAgent", "FrontHouseAgent\FrontHouseAgent.csproj", "{54FCE289-138F-4B0F-AEE9-9460A21C99B1}"
-EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseProcessor", "..\FrontHouseProcessor\FrontHouseProcessor.csproj", "{A4AD69A9-D938-45D3-BB58-303397EC75C4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FrontHouseApi", "..\FrontHouseApi\FrontHouseApi.csproj", "{70437528-4D5B-4F72-835D-2491BF468DF0}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseApi", "..\FrontHouseApi\FrontHouseApi.csproj", "{70437528-4D5B-4F72-835D-2491BF468DF0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FrontHouseHoneyPot", "..\FrontHouseHoneyPot\FrontHouseHoneyPot.csproj", "{7C444455-D694-4829-905F-1F6FF85FA265}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseHoneyPot", "..\FrontHouseHoneyPot\FrontHouseHoneyPot.csproj", "{7C444455-D694-4829-905F-1F6FF85FA265}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -17,10 +15,6 @@ Global
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{54FCE289-138F-4B0F-AEE9-9460A21C99B1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{54FCE289-138F-4B0F-AEE9-9460A21C99B1}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{54FCE289-138F-4B0F-AEE9-9460A21C99B1}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{54FCE289-138F-4B0F-AEE9-9460A21C99B1}.Release|Any CPU.Build.0 = Release|Any CPU
 		{A4AD69A9-D938-45D3-BB58-303397EC75C4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{A4AD69A9-D938-45D3-BB58-303397EC75C4}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A4AD69A9-D938-45D3-BB58-303397EC75C4}.Release|Any CPU.ActiveCfg = Release|Any CPU

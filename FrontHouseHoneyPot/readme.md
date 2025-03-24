@@ -48,13 +48,30 @@
 
 ### 📡 AWS Kinesis Integration
 - Sends all request metadata to Kinesis in **structured JSON**:
-  ```json
-  {
-    "timestamp": "2025-03-21T15:30:00Z",
-    "url": "http://server/admin",
-    "source_ip": "203.0.113.10"
-  }
-  ```
+
+```json
+{
+  "timestamp": "2025-03-24T14:01:12Z",
+  "method": "GET",
+  "url": "http://trap.example.invalid/admin?user=1",
+  "sourceIp": "198.51.100.3",
+  "userAgent": "sqlmap/1.5.2",
+  "headers": {
+    "Host": "trap.example.invalid",
+    "User-Agent": "sqlmap/1.5.2"
+  },
+  "queryParams": {
+    "user": "1"
+  },
+  "cookies": {
+    "auth_token": "abc123"
+  },
+  "referrer": "",
+  "protocol": "HTTP/1.1"
+}
+```
+
+- Fields are non-null and safe for Native AOT serialization
 - Can be consumed by:
   - AWS Lambda for alerting
   - S3 data lakes
@@ -121,4 +138,3 @@ docker run -it --rm -p 5000:5000 --env-file .env fronthouse-honeypot
 ## 🪤 Trap Smart. Learn Fast.
 
 **FrontHouseHoneyPot** is a lightweight, deploy-anywhere honeypot that lures malicious actors with believable deception while feeding real-time telemetry into your AWS infrastructure.
-

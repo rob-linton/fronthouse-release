@@ -1,25 +1,38 @@
 ﻿using System.Net;
 using System.Text;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Collections.Concurrent;
 using Amazon;
 using Amazon.Kinesis;
 using Amazon.Kinesis.Model;
 using Amazon.Runtime;
 using DotNetEnv;
+using Newtonsoft.Json;
+
+public class HoneypotLogEntry
+{
+	public string Timestamp { get; set; } = string.Empty;
+	public string Method { get; set; } = string.Empty;
+	public string Url { get; set; } = string.Empty;
+	public string SourceIp { get; set; } = string.Empty;
+	public string UserAgent { get; set; } = string.Empty;
+	public Dictionary<string, string> Headers { get; set; } = new();
+	public Dictionary<string, string> QueryParams { get; set; } = new();
+	public Dictionary<string, string> Cookies { get; set; } = new();
+	public string Referrer { get; set; } = string.Empty;
+	public string Protocol { get; set; } = string.Empty;
+}
 
 class Program
 {
-	static string streamName;
-	static AmazonKinesisClient kinesisClient;
+	static string? streamName;
+	static AmazonKinesisClient? kinesisClient;
 
 	class DeceptionProfile
 	{
-		public string Server { get; set; }
-		public string XPoweredBy { get; set; }
-		public string[] CookieNames { get; set; }
-		public string HtmlFlavor { get; set; }
+		public required string Server { get; set; }
+		public required string XPoweredBy { get; set; }
+		public required string[] CookieNames { get; set; }
+		public required string HtmlFlavor { get; set; }
 		public DateTime AssignedAt { get; set; }
 	}
 
@@ -92,21 +105,21 @@ class Program
 			string path = request.Path.ToString();
 			if (!InternalPaths.Contains(path))
 			{
-				var metadata = new
+				var logEntry = new HoneypotLogEntry
 				{
-					timestamp = now.ToString("o"),
-					method = request.Method,
-					url = $"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}",
-					source_ip = ip,
-					user_agent = request.Headers["User-Agent"].ToString(),
-					headers = request.Headers.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToString()),
-					query_params = request.Query.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToString()),
-					cookies = request.Cookies.ToDictionary(kvp => kvp.Key, kvp => kvp.Value),
-					referrer = request.Headers["Referer"].ToString(),
-					protocol = request.Protocol
+					Timestamp = now.ToString("o"),
+					Method = request.Method,
+					Url = $"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}",
+					SourceIp = ip,
+					UserAgent = request.Headers["User-Agent"].ToString(),
+					Headers = request.Headers.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToString()),
+					QueryParams = request.Query.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToString()),
+					Cookies = request.Cookies.ToDictionary(kvp => kvp.Key, kvp => kvp.Value),
+					Referrer = request.Headers["Referer"].ToString(),
+					Protocol = request.Protocol
 				};
 
-				string json = JsonSerializer.Serialize(metadata);
+				string json = JsonConvert.SerializeObject(logEntry);
 				await SendToKinesis(json, ip);
 			}
 
@@ -118,7 +131,7 @@ class Program
 				return;
 			}
 
-			if (!ipProfiles.TryGetValue(ip, out var profile) || (now - profile.AssignedAt).TotalMinutes >= headerRotationMinutes)
+			if (!ipProfiles.TryGetValue(ip, out var profile) || (DateTime.UtcNow - profile.AssignedAt).TotalMinutes >= headerRotationMinutes)
 			{
 				profile = new DeceptionProfile
 				{
@@ -207,8 +220,10 @@ class Program
 				PartitionKey = partitionKey,
 				Data = new MemoryStream(Encoding.UTF8.GetBytes(jsonPayload))
 			};
-			var response = await kinesisClient.PutRecordAsync(request);
+			var response = await kinesisClient!.PutRecordAsync(request);
 			Console.WriteLine($"[Kinesis] Sent: Seq #{response.SequenceNumber}");
+			Console.WriteLine(jsonPayload);
+			Console.WriteLine("----------------------------------------------------------------------------------------");
 		}
 		catch (Exception ex)
 		{
