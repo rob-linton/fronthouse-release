@@ -18,17 +18,21 @@ RUN dotnet publish FrontHouseHoneyPot.csproj -c Release -r linux-x64 \
 FROM ubuntu:22.04 AS runtime
 WORKDIR /app
 
-# Install SSL dependencies (? critical for HTTPS to AWS)
+# Install SSL dependencies for HTTPS
 RUN apt-get update && \
     apt-get install -y ca-certificates libssl3 && \
     rm -rf /var/lib/apt/lists/*
 
-# Copy native binary
+# Copy AOT build output
 COPY --from=build /app/out/ ./
 
-# Ensure binary is executable
+# Remove debug symbol file
+RUN rm -f FrontHouseHoneyPot.dbg
+
+# Set executable permissions
 RUN chmod +x FrontHouseHoneyPot
 
 EXPOSE 5000
 
 ENTRYPOINT ["./FrontHouseHoneyPot"]
+
