@@ -21,23 +21,23 @@
 
 ```json
 {
-  "timestamp": "2025-03-24T14:01:12Z",
-  "method": "GET",
-  "url": "http://trap.example.invalid/admin?user=1",
-  "sourceIp": "198.51.100.3",
-  "userAgent": "sqlmap/1.5.2",
-  "headers": {
+  "Timestamp": "2025-03-24T14:01:12Z",
+  "Method": "GET",
+  "Url": "http://trap.example.invalid/admin?user=1",
+  "SourceIp": "198.51.100.3",
+  "UserAgent": "sqlmap/1.5.2",
+  "Headers": {
     "Host": "trap.example.invalid",
     "User-Agent": "sqlmap/1.5.2"
   },
-  "queryParams": {
-    "user": "1"
+  "QueryParams": {
+    "User": "1"
   },
-  "cookies": {
+  "Cookies": {
     "auth_token": "abc123"
   },
-  "referrer": "",
-  "protocol": "HTTP/1.1"
+  "Referrer": "",
+  "Protocol": "HTTP/1.1"
 }
 ```
 
@@ -45,25 +45,37 @@
 
 ## ⚙️ Environment Configuration
 
-All configuration is handled via a `.env` file. Example:
+All configuration is handled via a `.env` file. Below is a complete example with explanations:
 
 ```env
-# Redis configuration
+# Redis server connection string (hostname:port)
 REDIS_CONNECTION=localhost:6379
 
-# AWS Kinesis configuration
-KINESIS_STREAM=my-stream
+# Name of your AWS Kinesis stream
+KINESIS_STREAM=your-stream-name
+
+# AWS region where the stream is hosted (e.g., us-east-1, eu-west-1)
 AWS_REGION=us-east-1
 
-# AWS credentials
+# AWS credentials (should be securely injected in production)
 AWS_ACCESS_KEY_ID=your-access-key-id
 AWS_SECRET_ACCESS_KEY=your-secret-access-key
 
-# Lookup keys to monitor and store
+# JSON key to Redis set mapping
+# Format: jsonKey1:redisKey1,jsonKey2:redisKey2,...
 LOOKUP_TABLES=url:lookupUrls,source_ip:lookupIps
 
-# Optional: limit number of shards processed per instance
+# Max number of Kinesis shards this instance should process (optional)
 MAX_SHARDS=2
+
+# Number of seconds a shard is considered active in Redis
+SHARD_TIMEOUT_SECONDS=60
+
+# How often (in seconds) to check for and reclaim abandoned shards
+REDISTRIBUTION_INTERVAL_SECONDS=30
+
+# How often (in seconds) to log shard health and status info
+STATUS_LOG_INTERVAL_SECONDS=60
 ```
 
 ---
