@@ -2,6 +2,7 @@
   "profiles": {
     "FrontHouseHoneyPot": {
       "commandName": "Project",
+      "workingDirectory": "C:\\Users\\Developer\\SRC\\fronthouse\\FrontHouseHoneyPot",
       "launchBrowser": true,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"

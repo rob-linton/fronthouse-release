@@ -85,8 +85,13 @@ class Program
 			await Task.Delay(random.Next(20, 300));
 
 			// Log to Kinesis
-			var log = new { timestamp = now.ToString("o"), url = $"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}", source_ip = ip };
-			await SendToKinesis(JsonSerializer.Serialize(log), ip);
+			// NOT AOT SAFE
+			//var log = new { timestamp = now.ToString("o"), url = $"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}", source_ip = ip };
+			//await SendToKinesis(JsonSerializer.Serialize(log), ip);
+
+			string json = $"{{\"timestamp\":\"{now:O}\",\"url\":\"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}\",\"source_ip\":\"{ip}\"}}";
+			await SendToKinesis(json, ip);
+
 
 			// User-Agent scan detection
 			string ua = request.Headers["User-Agent"].ToString().ToLowerInvariant();
