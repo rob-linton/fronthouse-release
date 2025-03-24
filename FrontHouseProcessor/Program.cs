@@ -24,8 +24,9 @@ namespace KinesisRedisLookupApp
 	class Program
 	{
 		const string ACTIVE_SHARDS_KEY = "activeShards";
-		const int REDISTRIBUTION_INTERVAL_SECONDS = 30;
-		const int STATUS_LOG_INTERVAL_SECONDS = 60;
+		private static int REDISTRIBUTION_INTERVAL_SECONDS = 30;
+		private static int ShardTimeoutSeconds = 60;
+		private static int STATUS_LOG_INTERVAL_SECONDS = 60;
 
 		private static async Task LoadLookupTableAsync(IDatabase redisDb, LookupTableConfig config)
 		{
@@ -147,6 +148,24 @@ namespace KinesisRedisLookupApp
 		{
 			Env.Load();
 
+			string timeoutEnv = Environment.GetEnvironmentVariable("SHARD_TIMEOUT_SECONDS");
+			if (int.TryParse(timeoutEnv, out int parsedTimeout))
+			{
+				ShardTimeoutSeconds = parsedTimeout;
+			}
+
+			string redistributionEnv = Environment.GetEnvironmentVariable("REDISTRIBUTION_INTERVAL_SECONDS");
+			if (int.TryParse(redistributionEnv, out int parsedRedistrib))
+			{
+				REDISTRIBUTION_INTERVAL_SECONDS = parsedRedistrib;
+			}
+
+			string statusIntervalEnv = Environment.GetEnvironmentVariable("STATUS_LOG_INTERVAL_SECONDS");
+			if (int.TryParse(statusIntervalEnv, out int parsedStatus))
+			{
+				STATUS_LOG_INTERVAL_SECONDS = parsedStatus;
+			}
+
 			string redisConnection = Environment.GetEnvironmentVariable("REDIS_CONNECTION")
 				?? throw new InvalidOperationException("REDIS_CONNECTION not set");
 			string kinesisStream = Environment.GetEnvironmentVariable("KINESIS_STREAM")
@@ -229,6 +248,10 @@ namespace KinesisRedisLookupApp
 				{
 					try
 					{
+						// Cleanup expired shard entries (older than 60s)
+						var cutoff = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - ShardTimeoutSeconds;
+						await redisDb.SortedSetRemoveRangeByScoreAsync(ACTIVE_SHARDS_KEY, double.NegativeInfinity, cutoff);
+
 						var response = await kinesisClient.DescribeStreamAsync(new DescribeStreamRequest { StreamName = kinesisStream });
 						foreach (var shard in response.StreamDescription.Shards)
 						{
@@ -272,7 +295,7 @@ namespace KinesisRedisLookupApp
 					try
 					{
 						var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-						var allActive = await redisDb.SortedSetRangeByScoreAsync(ACTIVE_SHARDS_KEY, now - 60, now);
+						var allActive = await redisDb.SortedSetRangeByScoreAsync(ACTIVE_SHARDS_KEY, now - ShardTimeoutSeconds, now);
 						var localShards = new List<string>();
 
 						foreach (var entry in allActive)
