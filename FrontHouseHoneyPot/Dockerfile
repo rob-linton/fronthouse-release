@@ -18,13 +18,15 @@ RUN dotnet publish FrontHouseHoneyPot.csproj -c Release -r linux-x64 \
 FROM ubuntu:22.04 AS runtime
 WORKDIR /app
 
-# Install runtime dependencies (very minimal)
+# Install SSL dependencies (? critical for HTTPS to AWS)
 RUN apt-get update && \
-    apt-get install -y libz1 && \
+    apt-get install -y ca-certificates libssl3 && \
     rm -rf /var/lib/apt/lists/*
 
+# Copy native binary
 COPY --from=build /app/out/ ./
 
+# Ensure binary is executable
 RUN chmod +x FrontHouseHoneyPot
 
 EXPOSE 5000
