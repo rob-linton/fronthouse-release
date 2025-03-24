@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Collections.Concurrent;
 using Amazon;
 using Amazon.Kinesis;
@@ -10,24 +11,15 @@ using DotNetEnv;
 
 class Program
 {
-	static readonly HashSet<string> InternalPaths = new(StringComparer.OrdinalIgnoreCase)
-	{
-		"/favicon.ico",
-		"/robots.txt",
-		"/js/main.js",
-		"/css/style.css",
-		"/charts.js"
-	};
-
-	static string? streamName;
-	static AmazonKinesisClient? kinesisClient;
+	static string streamName;
+	static AmazonKinesisClient kinesisClient;
 
 	class DeceptionProfile
 	{
-		public required string Server { get; set; }
-		public required string XPoweredBy { get; set; }
-		public required string[] CookieNames { get; set; }
-		public required string HtmlFlavor { get; set; }
+		public string Server { get; set; }
+		public string XPoweredBy { get; set; }
+		public string[] CookieNames { get; set; }
+		public string HtmlFlavor { get; set; }
 		public DateTime AssignedAt { get; set; }
 	}
 
@@ -48,6 +40,11 @@ class Program
 		new[] { "sessionid", "userpref", "csrf" }
 	};
 	static List<string> htmlFlavors = new() { "php", "dashboard", "json-api" };
+
+	static readonly HashSet<string> InternalPaths = new(StringComparer.OrdinalIgnoreCase)
+	{
+		"/favicon.ico", "/robots.txt", "/js/main.js", "/css/style.css", "/charts.js"
+	};
 
 	static async Task Main(string[] args)
 	{
@@ -90,22 +87,29 @@ class Program
 			var now = DateTime.UtcNow;
 			var random = new Random(Guid.NewGuid().GetHashCode());
 
-			// Introduce latency
 			await Task.Delay(random.Next(20, 300));
-
-			// Log to Kinesis
-			// NOT AOT SAFE
-			//var log = new { timestamp = now.ToString("o"), url = $"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}", source_ip = ip };
-			//await SendToKinesis(JsonSerializer.Serialize(log), ip);
 
 			string path = request.Path.ToString();
 			if (!InternalPaths.Contains(path))
 			{
-				string json = $"{{\"timestamp\":\"{now:O}\",\"url\":\"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}\",\"source_ip\":\"{ip}\"}}";
+				var metadata = new
+				{
+					timestamp = now.ToString("o"),
+					method = request.Method,
+					url = $"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}",
+					source_ip = ip,
+					user_agent = request.Headers["User-Agent"].ToString(),
+					headers = request.Headers.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToString()),
+					query_params = request.Query.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToString()),
+					cookies = request.Cookies.ToDictionary(kvp => kvp.Key, kvp => kvp.Value),
+					referrer = request.Headers["Referer"].ToString(),
+					protocol = request.Protocol
+				};
+
+				string json = JsonSerializer.Serialize(metadata);
 				await SendToKinesis(json, ip);
 			}
 
-			// User-Agent scan detection
 			string ua = request.Headers["User-Agent"].ToString().ToLowerInvariant();
 			if (ua.Contains("sqlmap") || ua.Contains("curl") || ua.Contains("nmap") || ua.Contains("nikto"))
 			{
@@ -114,7 +118,6 @@ class Program
 				return;
 			}
 
-			// Assign or rotate deception profile
 			if (!ipProfiles.TryGetValue(ip, out var profile) || (now - profile.AssignedAt).TotalMinutes >= headerRotationMinutes)
 			{
 				profile = new DeceptionProfile
@@ -128,14 +131,12 @@ class Program
 				ipProfiles[ip] = profile;
 			}
 
-			// Headers
 			context.Response.Headers["Server"] = profile.Server;
 			context.Response.Headers["X-Powered-By"] = profile.XPoweredBy;
 			context.Response.Headers["Date"] = DateTime.UtcNow.ToString("r");
 			foreach (var cookie in profile.CookieNames)
 				context.Response.Headers.Append("Set-Cookie", $"{cookie}={Guid.NewGuid():N}; HttpOnly; Path=/");
 
-			// Special responses
 			if (request.Path == "/favicon.ico")
 			{
 				context.Response.ContentType = "image/x-icon";
@@ -172,25 +173,17 @@ class Program
 				return;
 			}
 
-			// Final response based on deception flavor
 			context.Response.StatusCode = 200;
 			switch (profile.HtmlFlavor)
 			{
 				case "php":
 					context.Response.ContentType = "text/html";
-					await context.Response.WriteAsync(@"
-                        <html><body><h1>Welcome to PHP Site</h1>
-                        <p>Warning: session_start(): Cannot send session cookie</p>
-                        <script src='/js/main.js'></script>
-                        <link rel='stylesheet' href='/css/style.css'></body></html>");
+					await context.Response.WriteAsync("<html><body><h1>Welcome to PHP Site</h1><p>Warning: session_start(): Cannot send session cookie</p><script src='/js/main.js'></script><link rel='stylesheet' href='/css/style.css'></body></html>");
 					break;
 
 				case "dashboard":
 					context.Response.ContentType = "text/html";
-					await context.Response.WriteAsync(@"
-                        <html><body><h1>Admin Dashboard</h1>
-                        <div class='metrics'>Loading...</div>
-                        <script src='/charts.js'></script></body></html>");
+					await context.Response.WriteAsync("<html><body><h1>Admin Dashboard</h1><div class='metrics'>Loading...</div><script src='/charts.js'></script></body></html>");
 					break;
 
 				case "json-api":
@@ -200,7 +193,7 @@ class Program
 			}
 		});
 
-		Console.WriteLine("🧱 Honeypot running on port " + port);
+		Console.WriteLine("🧱 Honeypot running on port " + Env.GetString("PORT", "5000"));
 		await app.RunAsync();
 	}
 
@@ -214,7 +207,7 @@ class Program
 				PartitionKey = partitionKey,
 				Data = new MemoryStream(Encoding.UTF8.GetBytes(jsonPayload))
 			};
-			var response = await kinesisClient!.PutRecordAsync(request);
+			var response = await kinesisClient.PutRecordAsync(request);
 			Console.WriteLine($"[Kinesis] Sent: Seq #{response.SequenceNumber}");
 		}
 		catch (Exception ex)
