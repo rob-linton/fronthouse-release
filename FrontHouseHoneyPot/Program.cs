@@ -10,6 +10,15 @@ using DotNetEnv;
 
 class Program
 {
+	static readonly HashSet<string> InternalPaths = new(StringComparer.OrdinalIgnoreCase)
+	{
+		"/favicon.ico",
+		"/robots.txt",
+		"/js/main.js",
+		"/css/style.css",
+		"/charts.js"
+	};
+
 	static string? streamName;
 	static AmazonKinesisClient? kinesisClient;
 
@@ -89,9 +98,12 @@ class Program
 			//var log = new { timestamp = now.ToString("o"), url = $"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}", source_ip = ip };
 			//await SendToKinesis(JsonSerializer.Serialize(log), ip);
 
-			string json = $"{{\"timestamp\":\"{now:O}\",\"url\":\"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}\",\"source_ip\":\"{ip}\"}}";
-			await SendToKinesis(json, ip);
-
+			string path = request.Path.ToString();
+			if (!InternalPaths.Contains(path))
+			{
+				string json = $"{{\"timestamp\":\"{now:O}\",\"url\":\"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}\",\"source_ip\":\"{ip}\"}}";
+				await SendToKinesis(json, ip);
+			}
 
 			// User-Agent scan detection
 			string ua = request.Headers["User-Agent"].ToString().ToLowerInvariant();

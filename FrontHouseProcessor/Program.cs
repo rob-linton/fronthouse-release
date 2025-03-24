@@ -1,95 +1,132 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using StackExchange.Redis;
 using Amazon.Kinesis;
 using Amazon.Kinesis.Model;
-using Amazon.Runtime; // For AWS credentials
+using Amazon.Runtime;
 using DotNetEnv; // Install DotNetEnv via NuGet
 
 namespace KinesisRedisLookupApp
 {
+
+
+
+	// Represents the configuration for a lookup table.
+	class LookupTableConfig
+	{
+		// The key in the JSON record to inspect.
+		public string JsonKey { get; set; }
+		// The Redis set key that stores values for this lookup.
+		public string RedisKey { get; set; }
+		// The local in-memory cache for quick lookups.
+		public HashSet<string> LocalSet { get; set; } = new HashSet<string>();
+	}
+
 	class Program
 	{
-		// Loads the lookup table from Redis (stored as a set) into a local HashSet.
-		private static async Task<HashSet<string>> LoadLookupTableAsync(IDatabase redisDb, string redisKey)
+		// Loads one lookup table from Redis into the provided LookupTableConfig.
+		private static async Task LoadLookupTableAsync(IDatabase redisDb, LookupTableConfig config)
 		{
-			var members = await redisDb.SetMembersAsync(redisKey);
-			var set = new HashSet<string>();
+			var members = await redisDb.SetMembersAsync(config.RedisKey);
+			config.LocalSet.Clear();
 			foreach (var member in members)
 			{
-				set.Add(member.ToString());
+				config.LocalSet.Add(member.ToString());
 			}
-			return set;
 		}
 
-		// Subscribe to Redis Pub/Sub channel to refresh the local lookup table when an update occurs.
-		private static void SubscribeForUpdates(IConnectionMultiplexer redis, HashSet<string> localLookupTable, string redisKey)
+		// Loads all lookup tables defined in the configuration.
+		private static async Task LoadAllLookupTablesAsync(IDatabase redisDb, List<LookupTableConfig> lookupConfigs)
+		{
+			foreach (var config in lookupConfigs)
+			{
+				await LoadLookupTableAsync(redisDb, config);
+			}
+		}
+
+		// Subscribes to the "lookupUpdates" channel and reloads all lookup tables on update.
+		private static void SubscribeForUpdates(IConnectionMultiplexer redis, List<LookupTableConfig> lookupConfigs)
 		{
 			var subscriber = redis.GetSubscriber();
 			subscriber.Subscribe("lookupUpdates", async (channel, message) =>
 			{
-				Console.WriteLine("Lookup table update received, reloading local copy...");
-				var newTable = await LoadLookupTableAsync(redis.GetDatabase(), redisKey);
-				lock (localLookupTable)
-				{
-					localLookupTable.Clear();
-					foreach (var record in newTable)
-					{
-						localLookupTable.Add(record);
-					}
-				}
+				Console.WriteLine("Lookup table update received, reloading local copies...");
+				var redisDb = redis.GetDatabase();
+				await LoadAllLookupTablesAsync(redisDb, lookupConfigs);
 			});
 		}
 
-		// Process a single Kinesis record.
-		private static async Task ProcessRecordAsync(string record, HashSet<string> localLookupTable, IDatabase redisDb, string redisKey)
+		// Processes a JSON record from Kinesis.
+		// For each configured lookup table, if the JSON contains the key and the value is new,
+		// the value is added to the corresponding Redis set and local cache.
+		private static async Task ProcessJsonRecordAsync(
+			string record,
+			List<LookupTableConfig> lookupConfigs,
+			IDatabase redisDb)
 		{
-			lock (localLookupTable)
+			try
 			{
-				if (localLookupTable.Contains(record))
-				{
-					Console.WriteLine($"Record '{record}' exists locally. Discarding.");
-					return;
-				}
-			}
+				using var jsonDoc = JsonDocument.Parse(record);
+				var root = jsonDoc.RootElement;
 
-			// Atomically add to the Redis lookup set.
-			bool added = await redisDb.SetAddAsync(redisKey, record);
-			if (added)
-			{
-				Console.WriteLine($"Record '{record}' added to Redis lookup table.");
-				lock (localLookupTable)
+				foreach (var config in lookupConfigs)
 				{
-					localLookupTable.Add(record);
+					if (root.TryGetProperty(config.JsonKey, out JsonElement propValue))
+					{
+						string value = propValue.GetString();
+						bool isNewValue = false;
+						lock (config.LocalSet)
+						{
+							if (!config.LocalSet.Contains(value))
+							{
+								isNewValue = true;
+							}
+						}
+						if (isNewValue)
+						{
+							bool added = await redisDb.SetAddAsync(config.RedisKey, value);
+							if (added)
+							{
+								Console.WriteLine($"Value '{value}' for JSON key '{config.JsonKey}' added to Redis set '{config.RedisKey}'.");
+								lock (config.LocalSet)
+								{
+									config.LocalSet.Add(value);
+								}
+								await redisDb.Multiplexer.GetSubscriber().PublishAsync("lookupUpdates", "update");
+							}
+							else
+							{
+								Console.WriteLine($"Value '{value}' for JSON key '{config.JsonKey}' already exists in Redis set '{config.RedisKey}'.");
+							}
+						}
+					}
 				}
-				// Publish an update so that all clients reload their lookup table.
-				await redisDb.Multiplexer.GetSubscriber().PublishAsync("lookupUpdates", "update");
 			}
-			else
+			catch (Exception ex)
 			{
-				Console.WriteLine($"Record '{record}' already exists in Redis. Discarding.");
+				Console.WriteLine($"Error processing JSON record: {ex.Message}");
 			}
 		}
 
-		// Process a single shard from Kinesis.
+		// Processes a single shard from Kinesis.
 		private static async Task ProcessShardAsync(
 			string shardId,
 			string shardIterator,
-			HashSet<string> localLookupTable,
+			List<LookupTableConfig> lookupConfigs,
 			IDatabase redisDb,
-			string redisLookupKey,
 			AmazonKinesisClient kinesisClient,
 			string instanceId)
 		{
-			// Create a Redis key to claim the shard.
+			// Create a Redis key to claim this shard.
 			string processingKey = $"processingShard:{shardId}";
 			Console.WriteLine($"Instance {instanceId} processing shard {shardId}.");
 
 			while (true)
 			{
-				// Refresh the shard claim's TTL (heartbeat) regardless of whether records are read.
+				// Refresh the shard claim's TTL (heartbeat).
 				await redisDb.KeyExpireAsync(processingKey, TimeSpan.FromMinutes(1));
 
 				var getRecordsRequest = new GetRecordsRequest
@@ -112,17 +149,13 @@ namespace KinesisRedisLookupApp
 
 				foreach (var record in response.Records)
 				{
-					// Assume record data is UTF8-encoded text.
+					// Assume record data is UTF8-encoded JSON.
 					string data = Encoding.UTF8.GetString(record.Data.ToArray());
-					string sequenceNumber = record.SequenceNumber;
-					Console.WriteLine($"Read record {shardId}:{sequenceNumber}");
-
-					await ProcessRecordAsync(data, localLookupTable, redisDb, redisLookupKey);
+					await ProcessJsonRecordAsync(data, lookupConfigs, redisDb);
 					// Refresh TTL after processing each record.
 					await redisDb.KeyExpireAsync(processingKey, TimeSpan.FromMinutes(1));
 				}
 
-				// Update the shard iterator for the next batch.
 				shardIterator = response.NextShardIterator;
 				await Task.Delay(1000);
 			}
@@ -133,24 +166,40 @@ namespace KinesisRedisLookupApp
 			// Load environment variables from .env file.
 			Env.Load();
 
-			// Read configuration variables from environment.
+			// Read configuration variables.
 			string redisConnection = Environment.GetEnvironmentVariable("REDIS_CONNECTION") ?? "localhost:6379";
-			string redisLookupKey = Environment.GetEnvironmentVariable("REDIS_LOOKUP_KEY") ?? "lookupSet";
 			string kinesisStream = Environment.GetEnvironmentVariable("KINESIS_STREAM") ?? "YourKinesisStreamName";
 			string awsRegion = Environment.GetEnvironmentVariable("AWS_REGION") ?? "us-east-1";
+			// LOOKUP_TABLES is a comma-separated list of JSON key and Redis set key pairs (e.g.: "url:lookupUrls,source_ip:lookupIps").
+			string lookupTablesConfig = Environment.GetEnvironmentVariable("LOOKUP_TABLES") ?? "url:lookupUrls,source_ip:lookupIps";
 
-			string maxShards = Environment.GetEnvironmentVariable("MAX_SHARDS_TO_PROCESS") ?? "50";
-			int maxShardsToProcess = 50;
-			try
+			// Read the maximum number of shards to process by this instance.
+			string maxShardsStr = Environment.GetEnvironmentVariable("MAX_SHARDS");
+			int maxShards = int.MaxValue;
+			if (!string.IsNullOrEmpty(maxShardsStr) && int.TryParse(maxShardsStr, out int parsedMax))
 			{
-				maxShardsToProcess = int.Parse(maxShards);
-			}
-			catch (Exception ex)
-			{
-				Console.WriteLine($"Invalid value for MAX_SHARDS_TO_PROCESS: {ex.Message}");
-				return;
+				maxShards = parsedMax;
 			}
 
+			// Parse the lookup tables configuration.
+			var lookupConfigs = new List<LookupTableConfig>();
+			var pairs = lookupTablesConfig.Split(',', StringSplitOptions.RemoveEmptyEntries);
+			foreach (var pair in pairs)
+			{
+				var keyValue = pair.Split(':', StringSplitOptions.RemoveEmptyEntries);
+				if (keyValue.Length == 2)
+				{
+					lookupConfigs.Add(new LookupTableConfig
+					{
+						JsonKey = keyValue[0].Trim(),
+						RedisKey = keyValue[1].Trim()
+					});
+				}
+				else
+				{
+					Console.WriteLine($"Invalid lookup table configuration entry: {pair}");
+				}
+			}
 
 			// AWS Credentials from environment.
 			string awsAccessKey = Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID");
@@ -163,48 +212,43 @@ namespace KinesisRedisLookupApp
 
 			// Create a unique identifier for this instance.
 			string instanceId = Guid.NewGuid().ToString();
-			var options = new ConfigurationOptions
-			{
-				EndPoints = { redisConnection },
-#if DEBUG
-				Ssl = false
-#else
-				Ssl = true
-#endif
-			};
-
 
 			// Connect to Redis.
-			var redis = ConnectionMultiplexer.Connect(options);
+			var redis = ConnectionMultiplexer.Connect(redisConnection);
 			var redisDb = redis.GetDatabase();
 
-			// Load the initial lookup table from Redis into local memory.
-			var localLookupTable = await LoadLookupTableAsync(redisDb, redisLookupKey);
-			Console.WriteLine("Local lookup table loaded.");
+			// Load all lookup tables from Redis into local memory.
+			await LoadAllLookupTablesAsync(redisDb, lookupConfigs);
+			Console.WriteLine("Local lookup tables loaded.");
 
-			// Subscribe to lookup table update notifications.
-			SubscribeForUpdates(redis, localLookupTable, redisLookupKey);
+			// Subscribe for lookup table update notifications.
+			SubscribeForUpdates(redis, lookupConfigs);
 
-			// Configure AWS Kinesis client configuration using the region.
+			// Configure AWS Kinesis client.
 			var kinesisConfig = new AmazonKinesisConfig
 			{
 				RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(awsRegion)
 			};
-
-			// Create AWS credentials.
 			var awsCredentials = new BasicAWSCredentials(awsAccessKey, awsSecretKey);
 
 			using (var kinesisClient = new AmazonKinesisClient(awsCredentials, kinesisConfig))
 			{
-				// Get the list of shards in the stream.
-				var describeStreamResponse = await kinesisClient.DescribeStreamAsync(new DescribeStreamRequest { StreamName = kinesisStream });
+				// Describe the Kinesis stream to get shard information.
+				var describeStreamResponse = await kinesisClient.DescribeStreamAsync(
+					new DescribeStreamRequest { StreamName = kinesisStream });
 				var shardTasks = new List<Task>();
 
-				int i = 0;
+				int shardsClaimed = 0;
 				foreach (var shard in describeStreamResponse.StreamDescription.Shards)
 				{
+					if (shardsClaimed >= maxShards)
+					{
+						Console.WriteLine($"Maximum number of shards ({maxShards}) reached for this instance. Skipping remaining shards.");
+						break;
+					}
+
 					string processingKey = $"processingShard:{shard.ShardId}";
-					// Attempt to claim the shard; set a 1‑minute expiration.
+					// Claim the shard with a 1‑minute expiration.
 					bool claimed = await redisDb.StringSetAsync(processingKey, instanceId, TimeSpan.FromMinutes(1), when: When.NotExists);
 					if (!claimed)
 					{
@@ -212,7 +256,6 @@ namespace KinesisRedisLookupApp
 						continue;
 					}
 
-					// Get the shard iterator for the claimed shard.
 					var iteratorRequest = new GetShardIteratorRequest
 					{
 						StreamName = kinesisStream,
@@ -222,15 +265,14 @@ namespace KinesisRedisLookupApp
 					var iteratorResponse = await kinesisClient.GetShardIteratorAsync(iteratorRequest);
 					string shardIterator = iteratorResponse.ShardIterator;
 
-					// Start processing the shard.
-					shardTasks.Add(ProcessShardAsync(shard.ShardId, shardIterator, localLookupTable, redisDb, redisLookupKey, kinesisClient, instanceId));
-
-					if (++i >= maxShardsToProcess)
-					{
-						Console.WriteLine($"Maximum number of shards to process ({maxShardsToProcess}) reached.");
-						break;
-					}
-					i++;
+					shardTasks.Add(ProcessShardAsync(
+						shard.ShardId,
+						shardIterator,
+						lookupConfigs,
+						redisDb,
+						kinesisClient,
+						instanceId));
+					shardsClaimed++;
 				}
 
 				if (shardTasks.Count > 0)
