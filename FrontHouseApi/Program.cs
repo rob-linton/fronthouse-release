@@ -11,10 +11,12 @@ Env.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 
+string value = Environment.GetEnvironmentVariable("REDIS_CONNECTION_STRING") ?? "localhost:6379";
+
 // Configure services
 builder.Services
 	.AddSingleton<IConnectionMultiplexer>(_ =>
-		ConnectionMultiplexer.Connect(Environment.GetEnvironmentVariable("REDIS_CONNECTION_STRING") ?? "localhost:6379"));
+		ConnectionMultiplexer.Connect(value));
 
 var app = builder.Build();
 

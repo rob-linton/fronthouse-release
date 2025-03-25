@@ -9,6 +9,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseApi", "..\FrontHo
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseHoneyPot", "..\FrontHouseHoneyPot\FrontHouseHoneyPot.csproj", "{7C444455-D694-4829-905F-1F6FF85FA265}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseClient", "..\FrontHouseClient\FrontHouseClient.csproj", "{391EDEF3-BCB5-445A-B36F-2D12DAFF62CE}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -27,6 +29,10 @@ Global
 		{7C444455-D694-4829-905F-1F6FF85FA265}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{7C444455-D694-4829-905F-1F6FF85FA265}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{7C444455-D694-4829-905F-1F6FF85FA265}.Release|Any CPU.Build.0 = Release|Any CPU
+		{391EDEF3-BCB5-445A-B36F-2D12DAFF62CE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{391EDEF3-BCB5-445A-B36F-2D12DAFF62CE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{391EDEF3-BCB5-445A-B36F-2D12DAFF62CE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{391EDEF3-BCB5-445A-B36F-2D12DAFF62CE}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

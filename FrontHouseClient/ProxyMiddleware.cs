@@ -1,0 +1,128 @@
+public class ProxyMiddleware
+{
+	private readonly RequestDelegate _next;
+
+	public ProxyMiddleware(RequestDelegate next)
+	{
+		_next = next;
+	}
+
+	public async Task Invoke(HttpContext context)
+	{
+		var route = ProxyConfig.Current.Routes.FirstOrDefault(r => r.CompiledRegex.IsMatch(context.Request.Path));
+		if (route == null)
+		{
+			context.Response.StatusCode = 502;
+			await context.Response.WriteAsync("No matching route");
+			return;
+		}
+
+		var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+		var path = context.Request.Path.ToString();
+
+		if (await BlacklistService.ShouldBlockAsync(ip, path))
+		{
+			context.Response.StatusCode = 403;
+			await context.Response.WriteAsync("Blocked by proxy");
+			return;
+		}
+
+		if (route.CircuitBreaker != null && route.CircuitOpenedAt.HasValue)
+		{
+			var secondsOpen = (DateTime.UtcNow - route.CircuitOpenedAt.Value).TotalSeconds;
+			if (secondsOpen < route.CircuitBreaker.OpenPeriodSeconds)
+			{
+				context.Response.StatusCode = 503;
+				await context.Response.WriteAsync("Service unavailable (circuit open)");
+				return;
+			}
+			else
+			{
+				route.FailureCount = 0;
+				route.CircuitOpenedAt = null;
+			}
+		}
+
+		var targetUrl = route.SelectTarget(context);
+		var targetUri = new Uri($"{targetUrl}{context.Request.Path}{context.Request.QueryString}");
+
+		if (route.StickySession?.Enabled == true &&
+			route.StickySession.Strategy == "Cookie" &&
+			!context.Request.Cookies.ContainsKey(route.StickySession.CookieName))
+		{
+			var stickyVal = Guid.NewGuid().ToString("N");
+			context.Response.Cookies.Append(route.StickySession.CookieName, stickyVal);
+		}
+
+		var handler = new HttpClientHandler
+		{
+			AllowAutoRedirect = false,
+			ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+		};
+
+		if (route.ClientCertificate?.CachedCert != null)
+		{
+			handler.ClientCertificates.Add(route.ClientCertificate.CachedCert);
+		}
+
+		using var httpClient = new HttpClient(handler);
+		var requestMessage = new HttpRequestMessage
+		{
+			Method = new HttpMethod(context.Request.Method),
+			RequestUri = targetUri,
+			Content = new StreamContent(context.Request.Body)
+		};
+
+		foreach (var header in context.Request.Headers)
+		{
+			requestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+		}
+
+		HttpResponseMessage responseMessage = null;
+		Exception lastEx = null;
+
+		for (int attempt = 0; attempt <= (route.RetryPolicy?.MaxRetries ?? 0); attempt++)
+		{
+			try
+			{
+				responseMessage = await httpClient.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead);
+				route.FailureCount = 0;
+				break;
+			}
+			catch (Exception ex)
+			{
+				lastEx = ex;
+				route.FailureCount++;
+				if (route.FailureCount >= (route.CircuitBreaker?.FailureThreshold ?? int.MaxValue))
+				{
+					route.CircuitOpenedAt = DateTime.UtcNow;
+				}
+
+				if (attempt < (route.RetryPolicy?.MaxRetries ?? 0))
+					await Task.Delay(route.RetryPolicy?.RetryDelayMs ?? 0);
+			}
+		}
+
+		if (responseMessage == null)
+		{
+			context.Response.StatusCode = 502;
+			await context.Response.WriteAsync($"Upstream error: {lastEx?.Message}");
+			return;
+		}
+
+		context.Response.StatusCode = (int)responseMessage.StatusCode;
+		foreach (var header in responseMessage.Headers)
+		{
+			context.Response.Headers[header.Key] = header.Value.ToArray();
+		}
+
+		foreach (var header in responseMessage.Content.Headers)
+		{
+			context.Response.Headers[header.Key] = header.Value.ToArray();
+		}
+
+		context.Response.Headers.Remove("transfer-encoding");
+
+		await responseMessage.Content.CopyToAsync(context.Response.Body);
+	}
+}

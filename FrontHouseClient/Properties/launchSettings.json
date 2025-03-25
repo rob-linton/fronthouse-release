@@ -1,0 +1,13 @@
+{
+  "profiles": {
+    "FrontHouseClient": {
+      "commandName": "Project",
+      "workingDirectory": "C:\\Users\\Developer\\SRC\\fronthouse\\FrontHouseClient",
+      "launchBrowser": true,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:59758;http://localhost:59759"
+    }
+  }
+}
