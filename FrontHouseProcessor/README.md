@@ -117,21 +117,138 @@ Total active shards: 4
 ------------------------------
 ```
 
----
 
-## 🧪 To Do / Future Features
 
--
+# Redis Data Model for FrontHouseProcessor
 
----
-
-## 🧠 Why "FrontHouse"?
-
-The name "FrontHouse" suggests it's the first line of observation—ideal for capturing incoming threat or anomaly signals in front-facing infrastructure.
+This document outlines the Redis key structure and value types used by the **FrontHouseProcessor** application.
 
 ---
 
-## 📄 License
+## 🔐 Key: `processingShard:{shardId}`
 
-MIT License – Free to use, share, and contribute!
+**Type:** `string`
+
+**Purpose:**
+
+- Used to claim exclusive processing rights for a specific Kinesis shard.
+- Value is the instance ID that currently owns the shard.
+- TTL is set to 60 seconds and refreshed periodically as a heartbeat.
+
+**Example:**
+
+```text
+processingShard:shardId-000000000002 = f13a45c3-... (TTL: 60s)
+```
+
+---
+
+## 📊 Key: `activeShards`
+
+**Type:** `sorted set`
+
+**Purpose:**
+
+- Tracks currently active shard claims across all instances.
+- Each member is in the format `{instanceId}:{shardId}`.
+- The score is a Unix timestamp of the last heartbeat.
+- Entries older than a configured threshold (e.g., 60 seconds) are expired via cleanup logic.
+
+**Example:**
+
+```text
+Member:  2f9b0ae2:shardId-000000000002
+Score:   1711456789
+```
+
+---
+
+## 🧠 Keys from `.env`-configured lookup tables
+
+**Type:** `set`
+
+**Purpose:**
+
+- These sets store unique values extracted from Kinesis records.
+- Each lookup key maps a JSON field to a Redis key.
+
+**Examples:**
+
+```env
+LOOKUP_TABLES=url:lookupUrls,source_ip:lookupIps
+```
+
+```text
+lookupUrls      => set of all unique URLs seen
+lookupIps       => set of all unique IPs seen
+```
+
+---
+
+## 📣 Pub/Sub Channel: `lookupUpdates`
+
+**Type:** Redis pub/sub
+
+**Purpose:**
+
+- Used to notify all instances when a lookup table has been updated.
+- Triggers in-memory cache reloads across running processors.
+
+**Message Content:**
+Arbitrary string (e.g., "update")
+
+---
+
+## ⏱ TTL Summary
+
+| Key/Type                  | Expiration | Notes                                  |
+| ------------------------- | ---------- | -------------------------------------- |
+| `processingShard:{shard}` | 60 sec     | Renewed on each record pull            |
+| `activeShards` entries    | Soft TTL   | Removed based on score age check       |
+| Lookup sets               | Persistent | Never expire; hold deduplicated values |
+| `lookupUpdates` (channel) | —          | Transient pub/sub broadcast            |
+
+---
+
+## 🗺 Diagram: Redis Key Relationships
+
+```text
+               +--------------------------+
+               |   lookupUpdates (pubsub) |
+               +--------------------------+
+                          |
+                          v
+                 [All Processor Instances]
+                          |
+                          |
+                          v
+              +-------------------------------+
+              |  processingShard:{shardId}    |
+              |   - type: string              |
+              |   - TTL: 60s                  |
+              +-------------------------------+
+                          |
+                          |
+                          v
+              +-------------------------------+
+              |      activeShards             |
+              |   - type: sorted set          |
+              |   - members: instance:shard   |
+              |   - score: last heartbeat     |
+              +-------------------------------+
+                          |
+                          v
+        +---------------------+----------------------+
+        |                     |                      |
++----------------+  +----------------+     +----------------+
+|  lookupUrls    |  |  lookupIps     | ... |  lookupX       |
+|  (Redis Set)   |  |  (Redis Set)   |     |  (Redis Set)   |
++----------------+  +----------------+     +----------------+
+```
+
+Let me know if you'd like this versioned with JSON schemas for external integrations.
+
+
+
+
 
