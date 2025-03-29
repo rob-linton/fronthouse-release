@@ -1,0 +1,49 @@
+honeypot on ubuntu
+------------------
+# create security group
+
+# launch micro instance
+
+# Attach public IP
+
+
+# install docker
+sudo apt update
+sudo apt install apt-transport-https ca-certificates curl software-properties-common
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo apt-key add -
+sudo add-apt-repository "deb [arch=amd64] https://download.docker.com/linux/ubuntu focal stable"
+sudo apt install docker-ce
+
+# pull down docker image and run
+docker login
+docker pull registry.invalid/example/fronthouse-honeypot
+
+# create the .env file
+
+# run the container
+docker run -d --rm -p 5000:5000 --env-file .env registry.invalid/example/fronthouse-honeypot
+
+# install nginx and certbot
+sudo apt install nginx certbot python3-certbot-nginx
+
+# create A record
+
+sudo certbot --nginx -d www1.freepints.org
+(make sure this server has its public IP pointing to this domain first and that HTTP & HTTPS are open)
+
+# replace the location section in /etc/nginx/sites-available/default with the following
+    
+    location / {
+        proxy_pass http://localhost:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+# restart nginx
+sudo systemctl reload nginx
+
+
+
+
+
+

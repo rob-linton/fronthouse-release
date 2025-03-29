@@ -11,8 +11,7 @@ COPY . ./
 
 RUN dotnet restore
 
-RUN dotnet publish FrontHouseHoneyPot.csproj -c Release -r linux-x64 \
-    -p:PublishAot=true --self-contained true -o /app/out
+RUN dotnet publish FrontHouseHoneyPot.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o /app/out
 
 # --------- RUNTIME STAGE ---------
 FROM ubuntu:22.04 AS runtime

@@ -1,1 +1,2 @@
-docker build -t fronthouse-honeypot .
+docker build -t registry.invalid/example/fronthouse-honeypot .
+

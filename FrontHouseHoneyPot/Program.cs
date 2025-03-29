@@ -96,7 +96,7 @@ class Program
 		{
 			var request = context.Request;
 			var connection = context.Connection;
-			string ip = connection.RemoteIpAddress?.ToString() ?? "unknown";
+			string ip = connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
 			var now = DateTime.UtcNow;
 			var random = new Random(Guid.NewGuid().GetHashCode());
 

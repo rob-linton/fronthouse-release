@@ -11,6 +11,11 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseHoneyPot", "..\Fr
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseClient", "..\FrontHouseClient\FrontHouseClient.csproj", "{391EDEF3-BCB5-445A-B36F-2D12DAFF62CE}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{91130499-75B1-4469-8EAD-558C6E0E2E1F}"
+	ProjectSection(SolutionItems) = preProject
+		docker on ubuntu.txt = docker on ubuntu.txt
+	EndProjectSection
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
