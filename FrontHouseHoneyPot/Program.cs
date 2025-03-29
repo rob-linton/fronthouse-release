@@ -7,6 +7,8 @@ using Amazon.Kinesis.Model;
 using Amazon.Runtime;
 using DotNetEnv;
 using Newtonsoft.Json;
+using Amazon.Runtime.Internal.Endpoints.StandardLibrary;
+using System.Text.RegularExpressions;
 
 public class HoneypotLogEntry
 {
@@ -97,6 +99,8 @@ class Program
 			var request = context.Request;
 			var connection = context.Connection;
 			string ip = connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
+			string url = $"{request.Path}{request.QueryString}".ToLower();
+
 			var now = DateTime.UtcNow;
 			var random = new Random(Guid.NewGuid().GetHashCode());
 
@@ -109,7 +113,7 @@ class Program
 				{
 					Timestamp = now.ToString("o"),
 					Method = request.Method,
-					Url = $"{request.Scheme}://{request.Host}{request.Path}{request.QueryString}",
+					Url = url,
 					SourceIp = ip,
 					UserAgent = request.Headers["User-Agent"].ToString(),
 					Headers = request.Headers.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToString()),
