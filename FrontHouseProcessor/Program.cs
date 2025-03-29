@@ -168,12 +168,20 @@ namespace KinesisRedisLookupApp
 
 			string redisConnection = Environment.GetEnvironmentVariable("REDIS_CONNECTION")
 				?? throw new InvalidOperationException("REDIS_CONNECTION not set");
+			Console.WriteLine($"Using Redis connection: {redisConnection}");
+
 			string kinesisStream = Environment.GetEnvironmentVariable("KINESIS_STREAM")
 				?? throw new InvalidOperationException("KINESIS_STREAM not set");
+			Console.WriteLine($"Using Kinesis stream: {kinesisStream}");
+
 			string awsRegion = Environment.GetEnvironmentVariable("AWS_REGION") ?? "us-east-1";
+			Console.WriteLine($"Using AWS region: {awsRegion}");
+
 			string lookupTablesConfig = Environment.GetEnvironmentVariable("LOOKUP_TABLES") ?? "url:lookupUrls,source_ip:lookupIps";
+			Console.WriteLine($"Lookup tables: {lookupTablesConfig}");
 
 			string maxShardsStr = Environment.GetEnvironmentVariable("MAX_SHARDS");
+
 			int maxShards = int.TryParse(maxShardsStr, out var parsed) ? parsed : int.MaxValue;
 
 			var lookupConfigs = new List<LookupTableConfig>();
@@ -196,8 +204,19 @@ namespace KinesisRedisLookupApp
 				?? throw new InvalidOperationException("AWS_SECRET_ACCESS_KEY not set");
 
 			string instanceId = Guid.NewGuid().ToString();
-			var redis = ConnectionMultiplexer.Connect(redisConnection);
+
+			var options = new ConfigurationOptions
+			{
+				EndPoints = { redisConnection }
+#if DEBUG
+#else
+				,Ssl = true
+#endif
+			};
+			var redis = ConnectionMultiplexer.Connect(options);
 			var redisDb = redis.GetDatabase();
+			
+			
 			await LoadAllLookupTablesAsync(redisDb, lookupConfigs);
 			Console.WriteLine("Lookup tables loaded.");
 			SubscribeForUpdates(redis, lookupConfigs);
