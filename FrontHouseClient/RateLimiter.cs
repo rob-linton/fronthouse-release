@@ -5,6 +5,7 @@ public static class RateLimiter
 	private static readonly string Prefix = EnvHelper.Get("REDIS_RATELIMIT_PREFIX", "ratelimit:");
 	private static readonly bool IsEnabled = EnvHelper.Get("RATE_LIMIT_ENABLED", "true").ToLower() == "true";
 	private static readonly int GlobalLimit = EnvHelper.GetInt("RATE_LIMIT_GLOBAL_PER_MINUTE", 100);
+	private static readonly int PerIpLimit = EnvHelper.GetInt("RATE_LIMIT_PER_IP_PER_MINUTE", 200);
 
 	public static async Task<bool> IsLimitedAsync(string ip, string path)
 	{
@@ -14,18 +15,29 @@ public static class RateLimiter
 		var now = DateTimeOffset.UtcNow;
 		var minuteWindow = now.ToString("yyyyMMddHHmm");
 
-		// Global rate limit per IP
-		var bucketKey = $"{Prefix}{ip}:{minuteWindow}";
-		var count = await db.StringIncrementAsync(bucketKey);
-		await db.KeyExpireAsync(bucketKey, TimeSpan.FromMinutes(2));
+		// 🌐 Global rate limit per IP
+		var globalKey = $"{Prefix}{ip}:{minuteWindow}";
+		var globalCount = await db.StringIncrementAsync(globalKey);
+		await db.KeyExpireAsync(globalKey, TimeSpan.FromMinutes(2));
 
-		if (count > GlobalLimit)
+		if (globalCount > GlobalLimit)
 		{
-			Console.WriteLine($"*** => [RateLimit] {ip} exceeded global limit ({count}/{GlobalLimit})");
+			Console.WriteLine($"*** => [RateLimit] {ip} exceeded global limit ({globalCount}/{GlobalLimit})");
 			return true;
 		}
 
-		// Per-route rate limiting
+		// 👤 Per-IP independent limit
+		var ipKey = $"{Prefix}ip:{ip}:{minuteWindow}";
+		var ipCount = await db.StringIncrementAsync(ipKey);
+		await db.KeyExpireAsync(ipKey, TimeSpan.FromMinutes(2));
+
+		if (ipCount > PerIpLimit)
+		{
+			Console.WriteLine($"*** => [RateLimit] {ip} exceeded per-IP limit ({ipCount}/{PerIpLimit})");
+			return true;
+		}
+
+		// 🔁 Per-route/IP rate limiting
 		var routeLimit = ProxyConfig.Current?.Routes
 			.FirstOrDefault(r => r.CompiledRegex.IsMatch(path))
 			?.RateLimitPerMinute;
