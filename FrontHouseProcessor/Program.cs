@@ -215,8 +215,8 @@ namespace KinesisRedisLookupApp
 			};
 			var redis = ConnectionMultiplexer.Connect(options);
 			var redisDb = redis.GetDatabase();
-			
-			
+
+
 			await LoadAllLookupTablesAsync(redisDb, lookupConfigs);
 			Console.WriteLine("Lookup tables loaded.");
 			SubscribeForUpdates(redis, lookupConfigs);
@@ -341,7 +341,15 @@ namespace KinesisRedisLookupApp
 				}
 			});
 
-			await Task.WhenAll(shardTasks);
+			if (shardTasks.Count > 0)
+			{
+				await Task.WhenAll(shardTasks);
+			}
+			else
+			{
+				Console.WriteLine("No shards available to claim. Waiting for redistribution thread to assign shards...");
+				await Task.Delay(-1); // Keep process alive indefinitely
+			}
 		}
 	}
 }
