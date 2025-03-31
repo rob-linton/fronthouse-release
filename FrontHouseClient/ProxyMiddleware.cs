@@ -131,24 +131,46 @@ public class ProxyMiddleware
 		// Forward response body
 		await responseMessage.Content.CopyToAsync(context.Response.Body);
 
-		// ⬇️ Update BlacklistService with response result
-		bool responseSuccess = responseMessage.IsSuccessStatusCode;
-		await BlacklistService.UpdateLocalListsAsync(path, responseSuccess);
+		// ⬇️ New: Safe learning logic
+		var statusCode = (int)responseMessage.StatusCode;
+		bool responseSuccess = statusCode >= 200 && statusCode < 400;
+		bool clientFailure = statusCode >= 400 && statusCode < 500;
 
-		// ⬇️ Track IP credibility based on outcome
+		await BlacklistService.Track5xxAndMaybePause(statusCode);
+
+		if (await BlacklistService.IsLearningPaused())
+		{
+			Console.WriteLine($"*** => [Training] Skipped due to global pause (status {statusCode})");
+		}
+		else if (await BlacklistService.ShouldRateLimitLearning(ip, path))
+		{
+			Console.WriteLine($"*** => [Training] Rate-limited for {ip} on {path}");
+		}
+		else if (responseSuccess)
+		{
+			await BlacklistService.UpdateLocalListsAsync(path, true);
+		}
+		else if (clientFailure)
+		{
+			await BlacklistService.UpdateLocalListsAsync(path, false);
+		}
+		else
+		{
+			Console.WriteLine($"*** => [Training] Skipped {path} — status {statusCode} not suitable for learning.");
+		}
+
+		// ⬇️ Update IP credibility
 		await TrackIpAsync(ip, blocked: !responseSuccess);
 	}
 
 	private static async Task TrackIpAsync(string ip, bool blocked)
 	{
 		var redis = ProxyConfig.RedisConnection.GetDatabase();
-		//var redis = RedisHelper.Db;
 		string totalKey = $"{ClientPrefix}req:total:{ip}";
 		string blockedKey = $"{ClientPrefix}req:blocked:{ip}";
 		string allowAllKey = $"{ClientPrefix}req:allow:{ip}";
 		TimeSpan ttl = TimeSpan.FromHours(1);
 
-		// Increment and update expiry (sliding expiration)
 		var total = await redis.StringIncrementAsync(totalKey);
 		await redis.KeyExpireAsync(totalKey, ttl);
 
@@ -158,7 +180,6 @@ public class ProxyMiddleware
 			await redis.KeyExpireAsync(blockedKey, ttl);
 		}
 
-		// Evaluate credibility
 		var blockedCount = (long)(await redis.StringGetAsync(blockedKey));
 		var goodRatio = 1.0 - (double)blockedCount / total;
 		double blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
@@ -166,8 +187,12 @@ public class ProxyMiddleware
 		if (goodRatio >= blockThreshold)
 		{
 			await redis.StringSetAsync(allowAllKey, "1", ttl);
-			Console.WriteLine($"[IP Credibility] {ip} is whitelisted (good ratio: {goodRatio:P0})");
+			Console.WriteLine($"*** => [IP Credibility] {ip} is whitelisted (good ratio: {goodRatio:P0})");
+		}
+		else
+		{
+			await redis.KeyDeleteAsync(allowAllKey);
+			Console.WriteLine($"*** => [IP Credibility] {ip} is NOT trusted (good ratio: {goodRatio:P0})");
 		}
 	}
-
 }

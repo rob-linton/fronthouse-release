@@ -1,305 +1,307 @@
-﻿Here you go — the full `README.md` written in Markdown format:
+﻿Here is your updated and complete **`README.md`** with the enhanced, full feature list fully integrated in place of the old one:
 
 ---
 
-```markdown
-# 🛡️ FrontHouseClient — Reverse Proxy
+# 🏠 FrontHouseClient
 
-FrontHouseClient is a high-performance, extensible reverse proxy written in C# using ASP.NET Core.  
-It supports intelligent request routing, blacklist enforcement, TLS termination, mTLS upstreams, Redis-backed tracking, and more.
+**FrontHouseClient** is a modular, high-performance reverse proxy with smart request filtering, traffic control, mTLS support, and adaptive behavior based on real-time analytics. Built for privacy-aware routing, resilience to abuse, and observability across distributed environments.
 
 ---
 
-## 🔧 Features
+## 📦 Summary
 
-- 🔁 Load balancing (Round Robin, Weighted Round Robin)
-- 🧠 URL blacklist fetched from remote API
-- 🛑 Per-IP conditional blocking with Redis
-- 🎯 Sticky sessions via cookie or IP hash
-- 🔁 Retry policy + circuit breaker support
-- 🔍 Health checks (HTTP or TCP)
-- 🔐 TLS termination and mutual TLS upstreams
-- ⚡ Hot-reloading config and certs
+- ⚡ HTTP(S) + WebSocket reverse proxy
+- 📊 Per-IP behavior tracking + learning
+- ☁️ Distributed Redis-backed state
+- 🔄 Self-healing config + cert reload
+- 🧠 Training/production behavior switching
 
 ---
 
-## ⚙️ `.env` Configuration
+## 🚀 Full Feature List
 
-All global runtime config is defined in `.env`.
+### 🧠 Smart Request Filtering & Learning
 
-```
-\# ==========================================  
-\# 🔐 BLACKLIST FETCHING  
-\# ==========================================  
-
-\# Required API key for authenticating with the Fronthouse API  
-KEY=APIKEY  
-
-\# Required token for Authorization header  
-TOKEN=TOKEN  
-
-\# Threshold for disabling blacklist per IP  
-\# If > this percentage of requests from an IP are NOT blocked, then stop blocking that IP  
-\# Example: 0.5 means “disable blacklist if over 50% of requests are good”  
-BLOCK_THRESHOLD=0.5  
-
-
-\# ==========================================  
-\# 🔒 SSL / TLS CONFIGURATION  
-\# ==========================================
-
-\# Path to the proxy's TLS certificate for handling HTTPS requests  
-SSL_CERT_PATH=./certs/proxy.pfx  
-
-\# Password for the TLS certificate file  
-SSL_CERT_PASSWORD=password  
-
-
-\# ==========================================    
-\# 🧠 REDIS CONFIGURATION  
-\# ==========================================  
-
-\# Connection string for Redis (used for request tracking and per-IP block history)  
-REDIS_CONNECTIONSTRING=localhost:6379  
-
-\# Prefix for Redis keys used to store request/ratelimit data  
-\# You can change this to avoid conflicts across multiple deployments  
-REDIS_RATELIMITPREFIX=ratelimit:  
-```
-
-> ✅ These values are loaded using DotNetEnv and used throughout startup and services.
-
-
-## 📘 `config.json` – Detailed Route Configuration Guide
-
-Each entry in the `"routes"` array defines a proxy rule. Here’s a breakdown of every available option.
+- ✅ **Training mode** (learn-only): observes request outcomes without blocking
+- ✅ **Production mode** (enforce): blocks based on credibility and blacklists
+- ✅ **URL whitelisting** on successful responses (2xx, 3xx)
+- ✅ **URL blacklisting** on repeated client-side failures (4xx)
+- ❌ **Ignores 5xx** responses to avoid poisoning the blacklist
+- 🔁 **Global learning pause** if 5xx errors spike (configurable window and threshold)
+- 🧯 **Rate-limited learning** (per IP and URL) to prevent Redis overuse or DDoS abuse
+- 🔄 **Graceful IP adaptation**:
+  - Allows first 10 requests per new IP
+  - Tracks request outcome ratio per IP
+  - Blocks IPs falling below credibility thresholds
+  - Automatically unblocks well-behaved IPs
 
 ---
 
-### 🔁 Example Route (Full)
+### 🧩 Routing & Load Balancing
+
+- ✅ **Path-based routing** using full regex (`^/api`, `^/admin`, etc.)
+- 🎯 **Multiple upstream targets** per route
+- ⚖️ **Round-robin or weighted round-robin** strategies
+- 🧬 **Sticky sessions** via:
+  - IP Hash
+  - Cookie strategy with custom name
+- 🔄 **Circuit breaker** per route:
+  - Open after N failures
+  - Auto-close after configured timeout
+- 🔁 **Retry policy** with configurable delay and attempt count
+
+---
+
+### 🔒 Security & TLS
+
+- ✅ **TLS termination** via cert path + password from `.env`
+- ✅ **mTLS support**:
+  - Each route can specify a client certificate
+  - Certificates are hot-reloaded on change
+- 🔐 **Header forwarding** is clean and controllable (inject or strip as needed)
+
+---
+
+### 🌐 Protocol Support
+
+- ✅ **HTTP**
+- ✅ **HTTPS**
+- ✅ **WebSocket** pass-through support
+- ✅ **Chunked and large file uploads/downloads** using streamed proxying
+
+---
+
+### 📡 Health Checking
+
+- ✅ Per-target health checks (optional)
+  - Supports HTTP health endpoints (`/health`)
+  - Supports TCP connection checks (e.g., port 443 alive)
+- ⛔ Unhealthy targets are automatically excluded from routing
+
+---
+
+### 🧠 Redis-Backed Intelligence
+
+- 🧠 Stores total and blocked requests per IP
+- 🧠 Tracks allow flags for IPs that regain trust
+- 🧠 Stores whitelisted/blacklisted URLs
+- 🧠 Tracks global 5xx response patterns for learning suppression
+- 🧠 Respects Redis TTLs for request counters (sliding expiration)
+
+---
+
+### 🔧 Configuration & DevOps
+
+- ✅ **All runtime config from `.env`**
+  - API keys, Redis config, thresholds, and learning logic
+- ✅ **Route configuration from `config.json`**
+- 🔄 **Hot-reloads config.json** on file change
+- 🔄 **Hot-reloads mTLS certificates** automatically
+- ✅ **Modular startup** via ASP.NET `Startup.cs` and Kestrel
+- ✅ **Minimal NuGet dependencies** for performance and portability
+
+---
+
+### ⚙️ Observability & Logging
+
+- ✅ Console logging of:
+  - Routing decisions
+  - Circuit state changes
+  - Learning actions
+  - IP credibility status
+- ✅ Training logs show each allow/block decision and learning action
+- ✅ Logs clearly differentiate training/production behaviors
+
+---
+
+### 📤 Remote Blacklist Syncing
+
+- ✅ Syncs blacklist from `https://fronthouse.example.invalid/api/lookup/urls`
+- ✅ Authenticated using `KEY` and `TOKEN`
+- 🔁 Auto-refreshes every 60 seconds
+- ✅ Ignores duplicates and trims URLs
+- ✅ Fails gracefully with logging
+
+---
+
+### ☁️ Distributed Ready
+
+- 💾 All state shared via Redis — supports horizontal scaling
+- 🧊 Stateless proxy instance — restart-safe
+- ✅ Shared circuit breaking, load balancing, blacklisting across nodes
+
+---
+
+### 🛡️ Anti-Abuse Design
+
+- ✅ First-10-request rule prevents false positives for new IPs
+- ✅ Behavior-based IP trust, not IP allowlists
+- ✅ Bans only occur after bad behavior ratio is proven
+- ✅ Multiple fallback checks (whitelist, remote blacklist, local blacklist)
+
+---
+
+## 🚫 Blocking Rules (Detailed)
+
+In **production mode**, the proxy evaluates each request against a set of escalating filters:
+
+1. **Training Mode?**
+   - ✅ Allow all traffic (no blocking).
+   - 🔁 Still observe outcomes for learning.
+
+2. **New IP?**
+   - If fewer than 10 total requests seen → ✅ Allow.
+
+3. **Credibility Score**
+   - Calculated as:  
+     `Credibility = 1.0 - (blocked_requests / total_requests)`
+   - If `credibility >= BLOCK_THRESHOLD` → ✅ Allow
+
+4. **URL in Local Whitelist?**
+   - ✅ Allow and log
+
+5. **URL in Local Blacklist?**
+   - ❌ Block and log
+
+6. **URL in Remote Blacklist?**
+   - ❌ Block and log
+
+7. **Credibility < BLOCK_HARD_THRESHOLD?**
+   - If URL not in any list → ❌ Block
+
+8. **Final fallback**
+   - ✅ Allow, but log as "borderline credibility"
+
+---
+
+## 🔧 Modes of Operation
+
+### 🔨 `training`
+- Proxy **never blocks**
+- It **observes** request outcomes:
+  - ✅ Adds 2xx/3xx URLs to whitelist
+  - ❌ Adds 4xx URLs to blacklist
+
+### 🚨 `production`
+- Proxy enforces full blocking rules
+- Uses Redis-stored whitelist, blacklist, and IP reputation
+
+> Controlled by Redis key: `CLIENT:config:mode`
+
+---
+
+## ⚙️ `config.json` Structure
+
+This file contains **route configuration only**. All sensitive/configurable runtime settings live in `.env`.
+
+### 🧾 Schema
 
 ```json
 {
-  "pathRegex": "^/api",
-  "loadBalancing": "WeightedRoundRobin",
-  "stickySession": {
-    "enabled": true,
-    "strategy": "Cookie",
-    "cookieName": "STICKY"
-  },
-  "retryPolicy": {
-    "maxRetries": 2,
-    "retryDelayMs": 250
-  },
-  "circuitBreaker": {
-    "failureThreshold": 5,
-    "openPeriodSeconds": 30
-  },
-  "clientCertificate": {
-    "certPath": "certs/client.pfx",
-    "certPassword": "changeit"
-  },
-  "targets": [
+  "Routes": [
     {
-      "url": "http://backend1",
-      "weight": 3,
-      "healthCheck": {
-        "type": "http",
-        "path": "/health",
-        "intervalSeconds": 10
-      }
-    },
-    {
-      "url": "http://backend2",
-      "weight": 1,
-      "healthCheck": {
-        "type": "tcp",
-        "intervalSeconds": 10
-      }
-    }
-  ]
-}
-```
-
----
-
-## 🧩 Fields Explained
-
----
-
-### `pathRegex`  
-- **Type:** `string`  
-- **Required:** ✅  
-- **Description:** A regular expression that matches the request path.  
-- **Purpose:** Determines if this route should handle the incoming request.
-
-```json
-"pathRegex": "^/admin"
-```
-> Matches all paths starting with `/admin`.
-
----
-
-### `loadBalancing`  
-- **Type:** `"RoundRobin"` | `"WeightedRoundRobin"`  
-- **Required:** ❌  
-- **Default:** `"RoundRobin"`  
-- **Description:** Controls how traffic is distributed between targets.
-
----
-
-### `stickySession`
-
-| Field        | Type    | Default    | Description                                               |
-|--------------|---------|------------|-----------------------------------------------------------|
-| `enabled`    | bool    | `false`    | Whether to enable sticky session routing.                 |
-| `strategy`   | string  | `"Cookie"` | `"Cookie"` or `"IpHash"`                                  |
-| `cookieName` | string  | `"STICKY"` | Name of the cookie used for identifying clients           |
-
-> Sticky sessions ensure that repeated requests from the same client go to the same backend server.
-
----
-
-### `retryPolicy`
-
-| Field           | Type   | Default | Description                                    |
-|-----------------|--------|---------|------------------------------------------------|
-| `maxRetries`    | int    | `0`     | Number of retry attempts if a request fails.   |
-| `retryDelayMs`  | int    | `0`     | Delay (ms) between retries.                    |
-
-> Used to gracefully retry transient failures (e.g., dropped connections).
-
----
-
-### `circuitBreaker`
-
-| Field               | Type   | Default | Description                                                          |
-|---------------------|--------|---------|----------------------------------------------------------------------|
-| `failureThreshold`  | int    | `5`     | Number of failures before the circuit opens.                         |
-| `openPeriodSeconds` | int    | `30`    | Time to wait before resetting the circuit after failure.             |
-
-> Prevents repeated requests from hammering a downed backend.
-
----
-
-### `clientCertificate`
-
-| Field         | Type   | Description                               |
-|---------------|--------|-------------------------------------------|
-| `certPath`    | string | Path to a `.pfx` client certificate file   |
-| `certPassword`| string | Password for the client certificate        |
-
-> Used for upstream mutual TLS (mTLS) — adds a client cert to backend requests.
-
----
-
-### `targets` (Array of backend servers)
-
-Each `target` represents a backend server the proxy can forward to.
-
-| Field           | Type       | Required | Description                                                  |
-|-----------------|------------|----------|--------------------------------------------------------------|
-| `url`           | string     | ✅       | Full URL to the backend (http or https)                      |
-| `weight`        | int        | ❌       | Used for `WeightedRoundRobin`. Default = 1                   |
-| `healthCheck`   | object     | ❌       | Optional health check definition                             |
-
----
-
-### `targets[].healthCheck`
-
-| Field            | Type   | Default  | Description                                           |
-|------------------|--------|----------|-------------------------------------------------------|
-| `type`           | string | `"http"` | `"http"` or `"tcp"`                                   |
-| `path`           | string | `"/health"` | Only used for HTTP checks                            |
-| `intervalSeconds`| int    | `10`     | How often to check the target's health (in seconds)   |
-
-> If a target fails its health check, it will be temporarily excluded from routing.
-
----
-
-### ✅ Minimal Working Example
-
-```json
-{
-  "routes": [
-    {
-      "pathRegex": "^/",
-      "targets": [
-        { "url": "http://localhost:5001" },
-        { "url": "http://localhost:5002" }
+      "PathRegex": "^/api",
+      "LoadBalancing": "WeightedRoundRobin",
+      "StickySession": {
+        "Enabled": true,
+        "Strategy": "Cookie",
+        "CookieName": "STICKY"
+      },
+      "RetryPolicy": {
+        "MaxRetries": 2,
+        "RetryDelayMs": 200
+      },
+      "CircuitBreaker": {
+        "FailureThreshold": 5,
+        "OpenPeriodSeconds": 30
+      },
+      "ClientCertificate": {
+        "CertPath": "certs/client.pfx",
+        "CertPassword": "secret"
+      },
+      "Targets": [
+        {
+          "Url": "https://api-backend-1.internal",
+          "Weight": 3,
+          "HealthCheck": {
+            "Type": "http",
+            "Path": "/health",
+            "IntervalSeconds": 10
+          }
+        },
+        {
+          "Url": "https://api-backend-2.internal",
+          "Weight": 2
+        }
       ]
     }
   ]
 }
 ```
 
+---
 
-## 🧠 Redis Keys & Format
+## 🧠 Learning System
 
-Used for request tracking and blacklist behavior.
-
-| Redis Key Format               | Purpose                                   | TTL        |
-|-------------------------------|-------------------------------------------|------------|
-| `req:total:{ip}`              | Total requests from an IP                 | 1 hour     |
-| `req:blocked:{ip}`            | Count of requests that matched blacklist  | 1 hour     |
-| `req:allow:{ip}`              | IP is now trusted — skip blacklist        | 1 hour     |
-| `ratelimit:{route}:{ip}`      | Rate limit data (if enabled)              | 60 seconds |
-
-> ⚠️ All keys are prefixed with `REDIS_RATELIMITPREFIX` (default: `ratelimit:`).
+See feature list above for full learning + rate limiting + safety mechanisms.
 
 ---
 
-## 🧪 IP Blocking Logic
+## 🧠 Redis Keys
 
-- First 10 requests from a new IP are always allowed (learning mode)
-- After that:
-  - If the % of blocked requests is **≤ `BLOCK_THRESHOLD`**, the IP continues to be filtered
-  - If the % of clean requests is **> `BLOCK_THRESHOLD`**, the IP is allowed permanently
+| Redis Key | Purpose |
+|-----------|---------|
+| `CLIENT:req:total:{ip}` | All requests from IP |
+| `CLIENT:req:blocked:{ip}` | Blocked requests from IP |
+| `CLIENT:req:allow:{ip}` | IP is trusted even if matching blacklist |
+| `CLIENT:urls:whitelist` | Known good URLs |
+| `CLIENT:urls:blacklist` | Known bad URLs |
+| `CLIENT:learning:lock:{ip}:{path}` | Rate limiter for learning updates |
+| `CLIENT:learning:global5xx` | Timestamped list of 5xxs |
+| `CLIENT:learning:paused` | Indicates system-wide learning pause |
+| `CLIENT:config:mode` | Current operational mode |
 
----
-
-## 🚀 Quick Start
-
-```bash
-dotnet restore
-dotnet build
-dotnet run
-```
-
-Make sure you have:
-
-- ✅ A valid `.env`
-- ✅ A `config.json` with route definitions
-- ✅ Redis running locally (or remotely)
-- ✅ Certificates in `./certs` if using HTTPS/mTLS
+> `CLIENT:` is configurable via `.env` as `REDIS_CLIENT_PREFIX`.
 
 ---
 
-## 📁 Folder Structure
+## 🧾 .env Configuration
 
-```
-FrontHouseClient/
-├── Program.cs
-├── Startup.cs
-├── ProxyMiddleware.cs
-├── ProxyConfig.cs
-├── Services/
-│   └── BlacklistService.cs
-├── Models/
-│   └── [Route/Redis/Session/Target Configs]
-├── config.json
-├── .env
-└── certs/
-    ├── proxy.pfx
-    └── client.pfx
-```
+### 🔐 Credentials
 
----
+| Key | Description |
+|-----|-------------|
+| `KEY` | API key for remote blacklist URL lookup |
+| `TOKEN` | API token for remote API auth |
 
-## 🧰 Dependencies
+### 🔐 TLS
 
-- [DotNetEnv](https://www.nuget.org/packages/DotNetEnv/)
-- [StackExchange.Redis](https://www.nuget.org/packages/StackExchange.Redis/)
-- [Newtonsoft.Json](https://www.nuget.org/packages/Newtonsoft.Json/)
+| Key | Description |
+|-----|-------------|
+| `SSL_CERT_PATH` | Path to TLS certificate file |
+| `SSL_CERT_PASSWORD` | Password for the certificate |
 
+### ☁️ Redis
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `REDIS_CONNECTIONSTRING` | Connection string to Redis | *(required)* |
+| `REDIS_CLIENT_PREFIX` | Prefix for proxy Redis keys | `CLIENT:` |
+| `REDIS_RATELIMITPREFIX` | Prefix for rate limiting keys | `ratelimit:` |
+
+### 🚫 Blocking
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `BLOCK_THRESHOLD` | `double` | `0.5` | If credibility ≥ this, allow IP |
+| `BLOCK_HARD_THRESHOLD` | `double` | `0.2` | Below this → block even if unknown |
+
+### 🧠 Learning
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `LEARNING_RATE_LIMIT_SECONDS` | `int` | `30` | Delay between updates for same IP+URL |
+| `LEARNING_GLOBAL_5XX_THRESHOLD` | `int` | `20` | Max 5xxs before pause triggered |
+| `LEARNING_GLOBAL_5XX_WINDOW_SECONDS` | `int` | `60` | Time window to evaluate 5xx threshold |
+| `LEARNING_PAUSE_DURATION_SECONDS` | `int` | `300` | Pause duration once threshold is hit |
 

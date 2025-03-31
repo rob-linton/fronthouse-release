@@ -37,4 +37,13 @@ public static class EnvHelper
 		Console.WriteLine($"[ENV] Warning: {key} is not a valid number. Using fallback: {fallback}");
 		return fallback;
 	}
+
+	public static int GetInt(string key, int fallback)
+	{
+		var value = Env.GetString(key);
+		if (int.TryParse(value, out var result)) return result;
+
+		Console.WriteLine($"[ENV] Warning: {key} is not a valid integer. Using fallback: {fallback}");
+		return fallback;
+	}
 }
