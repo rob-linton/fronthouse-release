@@ -1,5 +1,5 @@
-using System.Security.Cryptography.X509Certificates;
 using Newtonsoft.Json;
+using System.Security.Cryptography.X509Certificates;
 
 public class ClientCertificateConfig
 {
@@ -12,19 +12,16 @@ public class ClientCertificateConfig
 	public string CertPath { get; set; }
 	public string CertPassword { get; set; }
 
-	[JsonIgnore] public X509Certificate2 CachedCert;
-	[JsonIgnore] private FileSystemWatcher _watcher;
+	[JsonIgnore] public X509Certificate2? CachedCert;
+	[JsonIgnore] private FileSystemWatcher? _watcher;
 
 	public void StartWatcher()
 	{
 		var dir = Path.GetDirectoryName(CertPath);
 		var file = Path.GetFileName(CertPath);
 
-		if (String.IsNullOrEmpty(CertPath))
-		{
-			Console.WriteLine("[mTLS] No certificate path specified, skipping mTLS setup");
-			return;
-		}
+		if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(file))
+			throw new InvalidOperationException("Invalid certificate path for watcher.");
 
 		_watcher = new FileSystemWatcher(dir, file)
 		{
@@ -45,6 +42,8 @@ public class ClientCertificateConfig
 		};
 
 		_watcher.EnableRaisingEvents = true;
+
+		// Initial load
 		CachedCert = new X509Certificate2(CertPath, CertPassword);
 	}
 }

@@ -12,12 +12,12 @@ public class ProxyConfig
 		SslCertPassword = string.Empty;
 	}
 
-	public static ProxyConfig Current { get; private set; }
+	public static ProxyConfig? Current { get; private set; }
 	public List<ProxyRoute> Routes { get; set; }
 	public string SslCertPath { get; set; }
 	public string SslCertPassword { get; set; }
 
-	public static ConnectionMultiplexer RedisConnection { get; private set; }
+	public static ConnectionMultiplexer? RedisConnection { get; private set; }
 	public RedisConfig Redis { get; set; }
 
 	public static ProxyConfig Load(string path = "config.json")
@@ -25,13 +25,11 @@ public class ProxyConfig
 		var json = File.ReadAllText(path);
 		var doc = JsonConvert.DeserializeObject<ProxyConfig>(json);
 
-		// ⬇️ Create config and populate non-route fields from .env
 		var config = new ProxyConfig
 		{
-			Routes = doc.Routes ?? new List<ProxyRoute>(),
+			Routes = doc?.Routes ?? new List<ProxyRoute>(),
 			SslCertPath = EnvHelper.Require("SSL_CERT_PATH"),
 			SslCertPassword = EnvHelper.Require("SSL_CERT_PASSWORD"),
-
 			Redis = new RedisConfig
 			{
 				ConnectionString = EnvHelper.Require("REDIS_CONNECTIONSTRING"),
@@ -45,15 +43,12 @@ public class ProxyConfig
 #if DEBUG
 			// No SSL in debug
 #else
-            ,Ssl = true
+			, Ssl = true
 #endif
 		};
 
-		// ⬇️ Connect Redis once
 		RedisConnection = ConnectionMultiplexer.Connect(options);
-		
 
-		// ⬇️ Watch client certs for mTLS targets
 		foreach (var route in config.Routes)
 		{
 			route.ClientCertificate?.StartWatcher();
@@ -63,13 +58,18 @@ public class ProxyConfig
 		return config;
 	}
 
-
-
 	public static void WatchConfig(string path = "config.json")
 	{
-		var watcher = new FileSystemWatcher(Path.GetDirectoryName(Path.GetFullPath(path)))
+		var configPath = Path.GetFullPath(path);
+		var dir = Path.GetDirectoryName(configPath);
+		var file = Path.GetFileName(configPath);
+
+		if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(file))
+			throw new InvalidOperationException("Invalid config.json path for watcher.");
+
+		var watcher = new FileSystemWatcher(dir, file)
 		{
-			Filter = Path.GetFileName(path),
+			Filter = file,
 			NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime
 		};
 
@@ -91,6 +91,9 @@ public class ProxyConfig
 
 	public static void StartHealthChecks()
 	{
+		if (Current == null)
+			throw new InvalidOperationException("ProxyConfig.Current is not loaded.");
+
 		foreach (var route in Current.Routes)
 		{
 			foreach (var target in route.Targets)

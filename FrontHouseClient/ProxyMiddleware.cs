@@ -13,7 +13,7 @@ public class ProxyMiddleware
 
 	public async Task Invoke(HttpContext context)
 	{
-		var route = ProxyConfig.Current.Routes.FirstOrDefault(r => r.CompiledRegex.IsMatch(context.Request.Path));
+		var route = ProxyConfig.Current?.Routes.FirstOrDefault(r => r.CompiledRegex.IsMatch(context.Request.Path));
 		if (route == null)
 		{
 			context.Response.StatusCode = 502;
@@ -115,57 +115,29 @@ public class ProxyMiddleware
 			return;
 		}
 
-		// Forward response status and headers
 		context.Response.StatusCode = (int)responseMessage.StatusCode;
 		foreach (var header in responseMessage.Headers)
 		{
 			context.Response.Headers[header.Key] = header.Value.ToArray();
 		}
-
 		foreach (var header in responseMessage.Content.Headers)
 		{
 			context.Response.Headers[header.Key] = header.Value.ToArray();
 		}
 		context.Response.Headers.Remove("transfer-encoding");
 
-		// Forward response body
 		await responseMessage.Content.CopyToAsync(context.Response.Body);
 
-		// ⬇️ New: Safe learning logic
-		var statusCode = (int)responseMessage.StatusCode;
-		bool responseSuccess = statusCode >= 200 && statusCode < 400;
-		bool clientFailure = statusCode >= 400 && statusCode < 500;
-
-		await BlacklistService.Track5xxAndMaybePause(statusCode);
-
-		if (await BlacklistService.IsLearningPaused())
-		{
-			Console.WriteLine($"*** => [Training] Skipped due to global pause (status {statusCode})");
-		}
-		else if (await BlacklistService.ShouldRateLimitLearning(ip, path))
-		{
-			Console.WriteLine($"*** => [Training] Rate-limited for {ip} on {path}");
-		}
-		else if (responseSuccess)
-		{
-			await BlacklistService.UpdateLocalListsAsync(path, true);
-		}
-		else if (clientFailure)
-		{
-			await BlacklistService.UpdateLocalListsAsync(path, false);
-		}
-		else
-		{
-			Console.WriteLine($"*** => [Training] Skipped {path} — status {statusCode} not suitable for learning.");
-		}
-
-		// ⬇️ Update IP credibility
+		bool responseSuccess = responseMessage.IsSuccessStatusCode;
+		await BlacklistService.UpdateLocalListsAsync(path, responseSuccess);
 		await TrackIpAsync(ip, blocked: !responseSuccess);
 	}
 
 	private static async Task TrackIpAsync(string ip, bool blocked)
 	{
-		var redis = ProxyConfig.RedisConnection.GetDatabase();
+		var redis = ProxyConfig.RedisConnection?.GetDatabase()
+			?? throw new InvalidOperationException("Redis is not initialized.");
+
 		string totalKey = $"{ClientPrefix}req:total:{ip}";
 		string blockedKey = $"{ClientPrefix}req:blocked:{ip}";
 		string allowAllKey = $"{ClientPrefix}req:allow:{ip}";
