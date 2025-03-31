@@ -1,6 +1,10 @@
+﻿using System.Net;
+using StackExchange.Redis;
+
 public class ProxyMiddleware
 {
 	private readonly RequestDelegate _next;
+	private static readonly string ClientPrefix = EnvHelper.Get("REDIS_CLIENT_PREFIX", "CLIENT:");
 
 	public ProxyMiddleware(RequestDelegate next)
 	{
@@ -22,6 +26,7 @@ public class ProxyMiddleware
 
 		if (await BlacklistService.ShouldBlockAsync(ip, path))
 		{
+			await TrackIpAsync(ip, blocked: true);
 			context.Response.StatusCode = 403;
 			await context.Response.WriteAsync("Blocked by proxy");
 			return;
@@ -78,8 +83,8 @@ public class ProxyMiddleware
 			requestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
 		}
 
-		HttpResponseMessage responseMessage = null;
-		Exception lastEx = null;
+		HttpResponseMessage? responseMessage = null;
+		Exception? lastEx = null;
 
 		for (int attempt = 0; attempt <= (route.RetryPolicy?.MaxRetries ?? 0); attempt++)
 		{
@@ -110,6 +115,7 @@ public class ProxyMiddleware
 			return;
 		}
 
+		// Forward response status and headers
 		context.Response.StatusCode = (int)responseMessage.StatusCode;
 		foreach (var header in responseMessage.Headers)
 		{
@@ -120,9 +126,45 @@ public class ProxyMiddleware
 		{
 			context.Response.Headers[header.Key] = header.Value.ToArray();
 		}
-
 		context.Response.Headers.Remove("transfer-encoding");
 
+		// Forward response body
 		await responseMessage.Content.CopyToAsync(context.Response.Body);
+
+		// ⬇️ Update BlacklistService with response result
+		bool responseSuccess = responseMessage.IsSuccessStatusCode;
+		await BlacklistService.UpdateLocalListsAsync(path, responseSuccess);
+
+		// ⬇️ Track IP credibility based on outcome
+		await TrackIpAsync(ip, blocked: !responseSuccess);
+	}
+
+	private static async Task TrackIpAsync(string ip, bool blocked)
+	{
+		var redis = ProxyConfig.RedisConnection.GetDatabase();
+		string totalKey = $"{ClientPrefix}req:total:{ip}";
+		string blockedKey = $"{ClientPrefix}req:blocked:{ip}";
+		string allowAllKey = $"{ClientPrefix}req:allow:{ip}";
+
+		var total = await redis.StringIncrementAsync(totalKey);
+		if (total == 1)
+		{
+			await redis.KeyExpireAsync(totalKey, TimeSpan.FromHours(1));
+			await redis.KeyExpireAsync(blockedKey, TimeSpan.FromHours(1));
+		}
+
+		if (blocked)
+			await redis.StringIncrementAsync(blockedKey);
+
+		var blockedCount = (long)(await redis.StringGetAsync(blockedKey));
+		var goodRatio = 1.0 - (double)blockedCount / total;
+
+		double blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
+
+		if (goodRatio >= blockThreshold)
+		{
+			await redis.StringSetAsync(allowAllKey, "1", TimeSpan.FromHours(1));
+			Console.WriteLine($"[IP Credibility] {ip} is whitelisted (good ratio: {goodRatio:P0})");
+		}
 	}
 }

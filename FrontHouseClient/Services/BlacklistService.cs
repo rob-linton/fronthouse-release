@@ -1,13 +1,17 @@
 using Newtonsoft.Json;
+using StackExchange.Redis;
 
 public static class BlacklistService
 {
 	private static readonly HttpClient _httpClient = new();
-	private static readonly HashSet<string> _blacklist = new(StringComparer.OrdinalIgnoreCase);
+	private static readonly HashSet<string> _remoteBlacklist = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(60);
-	private static string _key;
-	private static string _token;
+	private static string? _key;
+	private static string? _token;
 	private static double _blockThreshold = 0.5;
+	private static string _mode = "training"; // Default mode
+	private static readonly string ClientPrefix = EnvHelper.Get("REDIS_CLIENT_PREFIX", "CLIENT:");
+	private static ConnectionMultiplexer _redis => ProxyConfig.RedisConnection;
 
 	public static async Task InitAsync()
 	{
@@ -15,11 +19,12 @@ public static class BlacklistService
 		_token = EnvHelper.Require("TOKEN");
 		_blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
 
+		await RefreshRemoteBlacklistAsync();
+		await RefreshModeAsync();
 
-		await RefreshAsync();
 		StartAutoRefresh();
+		StartModeCheck();
 	}
-
 
 	private static void StartAutoRefresh()
 	{
@@ -27,29 +32,35 @@ public static class BlacklistService
 		{
 			while (true)
 			{
-				try
-				{
-					await RefreshAsync();
-				}
-				catch (Exception ex)
-				{
-					Console.WriteLine($"[Blacklist] Refresh failed: {ex.Message}");
-				}
+				try { await RefreshRemoteBlacklistAsync(); }
+				catch (Exception ex) { Console.WriteLine($"[Remote Blacklist] Refresh failed: {ex.Message}"); }
 
 				await Task.Delay(RefreshInterval);
 			}
 		});
 	}
 
-	private static async Task RefreshAsync()
+	private static void StartModeCheck()
+	{
+		Task.Run(async () =>
+		{
+			while (true)
+			{
+				try { await RefreshModeAsync(); }
+				catch (Exception ex) { Console.WriteLine($"[Mode Check] Refresh failed: {ex.Message}"); }
+
+				await Task.Delay(RefreshInterval);
+			}
+		});
+	}
+
+	private static async Task RefreshRemoteBlacklistAsync()
 	{
 #if DEBUG
 		var request = new HttpRequestMessage(HttpMethod.Get, "https://localhost:54353/lookup/urls");
 #else
-
-		var request = new HttpRequestMessage(HttpMethod.Get, "https://fronthouse.au/api/lookup/urls");
+        var request = new HttpRequestMessage(HttpMethod.Get, "https://fronthouse.example.invalid/api/lookup/urls");
 #endif
-		//request.Headers.Add("Authorization", $"Bearer {_token}");
 		request.Headers.Add("X-API-Key", _key);
 		request.Headers.Add("X-API-Token", _token);
 
@@ -59,52 +70,63 @@ public static class BlacklistService
 		var json = await response.Content.ReadAsStringAsync();
 		var urls = JsonConvert.DeserializeObject<List<string>>(json);
 
-		lock (_blacklist)
+		lock (_remoteBlacklist)
 		{
-			_blacklist.Clear();
-			foreach (var url in urls)
+			_remoteBlacklist.Clear();
+			if (urls != null)
 			{
-				_blacklist.Add(url.Trim());
+				foreach (var url in urls)
+					_remoteBlacklist.Add(url.Trim());
 			}
 		}
 
-		Console.WriteLine($"[Blacklist] Loaded {_blacklist.Count} URLs at {DateTime.Now}");
+		Console.WriteLine($"[Remote Blacklist] Loaded {_remoteBlacklist.Count} URLs at {DateTime.Now}");
+	}
+
+	private static async Task RefreshModeAsync()
+	{
+		var response = await _httpClient.GetAsync("https://fronthouse.example.invalid/api/config");
+		response.EnsureSuccessStatusCode();
+
+		var json = await response.Content.ReadAsStringAsync();
+		var config = JsonConvert.DeserializeObject<Dictionary<string, string>>(json);
+
+		_mode = config!.GetValueOrDefault("mode", "training");
+
+		var db = _redis.GetDatabase();
+		await db.StringSetAsync($"{ClientPrefix}config:mode", _mode, RefreshInterval);
+
+		Console.WriteLine($"[Config] Mode updated to '{_mode}' at {DateTime.Now}");
+	}
+
+	public static bool IsTrainingMode() => _mode == "training";
+
+	public static async Task UpdateLocalListsAsync(string path, bool isSuccess)
+	{
+		var db = _redis.GetDatabase();
+		string listKey = isSuccess ? $"{ClientPrefix}urls:whitelist" : $"{ClientPrefix}urls:blacklist";
+		await db.SetAddAsync(listKey, path);
 	}
 
 	public static async Task<bool> ShouldBlockAsync(string ip, string path)
 	{
-		var redis = ProxyConfig.RedisConnection.GetDatabase();
-		string totalKey = $"req:total:{ip}";
-		string blockedKey = $"req:blocked:{ip}";
-		string allowAllKey = $"req:allow:{ip}";
+		var db = _redis.GetDatabase();
 
-		// Always allow first 10
-		var total = await redis.StringIncrementAsync(totalKey);
-		if (total == 1)
+		if (IsTrainingMode())
+			return false;
+
+		if (await db.SetContainsAsync($"{ClientPrefix}urls:whitelist", path))
+			return false;
+
+		if (await db.SetContainsAsync($"{ClientPrefix}urls:blacklist", path))
+			return true;
+
+		lock (_remoteBlacklist)
 		{
-			await redis.KeyExpireAsync(totalKey, TimeSpan.FromHours(1));
-			await redis.KeyExpireAsync(blockedKey, TimeSpan.FromHours(1));
+			if (_remoteBlacklist.Contains(path))
+				return true;
 		}
 
-		var wouldBlock = _blacklist.Contains(path);
-		if (wouldBlock)
-			await redis.StringIncrementAsync(blockedKey);
-
-		if (total <= 10)
-			return false;
-
-		if (await redis.KeyExistsAsync(allowAllKey))
-			return false;
-
-		var blocked = (long)(await redis.StringGetAsync(blockedKey));
-		var ratio = 1.0 - (double)blocked / total;
-		if (ratio >= _blockThreshold)
-		{
-			await redis.StringSetAsync(allowAllKey, "1", TimeSpan.FromHours(1));
-			Console.WriteLine($"[Blacklist] Disabling blocking for {ip} (good ratio: {ratio:P0})");
-			return false;
-		}
-
-		return wouldBlock;
+		return false;
 	}
 }

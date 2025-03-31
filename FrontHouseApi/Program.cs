@@ -103,6 +103,69 @@ app.Use(async (context, next) =>
 	await next();
 });
 
+app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext context, string key) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+
+	var isAdmin = context.Request.Headers.TryGetValue("X-Admin-Token", out var adminTokenHeader) &&
+				  adminTokenHeader == (Environment.GetEnvironmentVariable("ADMIN_TOKEN") ?? "supersecret");
+
+	var isAuthenticated = context.Request.Headers.TryGetValue("X-API-Token", out var tokenHeader) &&
+						  context.Request.Headers.TryGetValue("X-API-Key", out var keyHeader) &&
+						  await db.HashGetAsync("apiTokens", tokenHeader.ToString()) == keyHeader.ToString();
+
+	if (!isAuthenticated)
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("Valid API token/key required.");
+		return;
+	}
+
+	string redisConfigKey = "config";
+
+	if (context.Request.Method == "GET")
+	{
+		var value = await db.HashGetAsync(redisConfigKey, key);
+
+		if (value.IsNullOrEmpty)
+		{
+			context.Response.StatusCode = 404;
+			await context.Response.WriteAsync($"Config key '{key}' does not exist.");
+			return;
+		}
+
+		var json = JsonConvert.SerializeObject(new { key, value = value.ToString() }, Formatting.Indented);
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(json);
+	}
+	else if (context.Request.Method == "POST")
+	{
+		if (!isAdmin)
+		{
+			context.Response.StatusCode = 403;
+			await context.Response.WriteAsync("Admin token required to set config values.");
+			return;
+		}
+
+		var body = await new StreamReader(context.Request.Body).ReadToEndAsync();
+		var obj = JsonConvert.DeserializeObject<Dictionary<string, string>>(body);
+
+		if (obj != null && obj.TryGetValue("value", out var newValue))
+		{
+			await db.HashSetAsync(redisConfigKey, key, newValue);
+			await context.Response.WriteAsync($"Config key '{key}' set to new value.");
+		}
+		else
+		{
+			context.Response.StatusCode = 400;
+			await context.Response.WriteAsync("Missing or invalid 'value' in request body.");
+		}
+	}
+});
+
+
+
 // Admin-only token management (requires X-Admin-Token)
 app.MapMethods("/admin/tokens", new[] { "GET", "POST", "DELETE" }, async (HttpContext context) =>
 {
