@@ -17,11 +17,31 @@ public class ClientCertificateConfig
 
 	public void StartWatcher()
 	{
+		if (string.IsNullOrWhiteSpace(CertPath) || !File.Exists(CertPath))
+		{
+			Console.WriteLine("[mTLS] Skipping client certificate watcher — no valid cert path configured.");
+			return;
+		}
+
 		var dir = Path.GetDirectoryName(CertPath);
 		var file = Path.GetFileName(CertPath);
 
 		if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(file))
-			throw new InvalidOperationException("Invalid certificate path for watcher.");
+		{
+			Console.WriteLine("[mTLS] Skipping certificate watcher — invalid path structure.");
+			return;
+		}
+
+		try
+		{
+			CachedCert = new X509Certificate2(CertPath, CertPassword);
+			Console.WriteLine($"[mTLS] Loaded certificate: {CertPath}");
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"[mTLS] Failed to load certificate: {ex.Message}");
+			return;
+		}
 
 		_watcher = new FileSystemWatcher(dir, file)
 		{
@@ -42,8 +62,6 @@ public class ClientCertificateConfig
 		};
 
 		_watcher.EnableRaisingEvents = true;
-
-		// Initial load
-		CachedCert = new X509Certificate2(CertPath, CertPassword);
 	}
+
 }
