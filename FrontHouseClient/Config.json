@@ -1,4 +1,45 @@
 {
-  
-  
+  "routes": [
+
+    {
+      "pathRegex": "^/",
+      "loadBalancing": "WeightedRoundRobin",
+      "stickySession": {
+        "enabled": false,
+        "strategy": "Cookie",
+        "cookieName": "STICKY"
+
+      },
+      "retryPolicy": {
+        "maxRetries": 2,
+        "retryDelayMs": 250
+
+      },
+      "circuitBreaker": {
+        "failureThreshold": 5,
+        "openPeriodSeconds": 30
+
+      },
+      "targets": [
+        {
+          "url": "https://localhost:60776",
+          "weight": 3,
+          "healthCheck": {
+            "type": "http",
+            "path": "/ping",
+            "intervalSeconds": 10
+
+          }
+        },
+        {
+          "url": "https://localhost:60776",
+          "weight": 1,
+          "healthCheck": {
+            "type": "tcp",
+            "intervalSeconds": 10
+          }
+        }
+      ]
+    }
+  ]
 }

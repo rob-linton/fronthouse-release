@@ -37,7 +37,7 @@ public class ProxyRoute
 		{
 			var key = StickySession.Strategy switch
 			{
-				"IpHash" => context.Connection.RemoteIpAddress?.ToString(),
+				"IpHash" => context.Connection.RemoteIpAddress?.MapToIPv4().ToString(),
 				"Cookie" => context.Request.Cookies.TryGetValue(StickySession.CookieName, out var val) ? val : null,
 				_ => null
 			};

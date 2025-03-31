@@ -85,19 +85,24 @@ public static class BlacklistService
 
 	private static async Task RefreshModeAsync()
 	{
-		var response = await _httpClient.GetAsync("https://fronthouse.example.invalid/api/config");
-		response.EnsureSuccessStatusCode();
-
-		var json = await response.Content.ReadAsStringAsync();
-		var config = JsonConvert.DeserializeObject<Dictionary<string, string>>(json);
-
-		_mode = config!.GetValueOrDefault("mode", "training");
-
 		var db = _redis.GetDatabase();
-		await db.StringSetAsync($"{ClientPrefix}config:mode", _mode, RefreshInterval);
+		var key = $"{ClientPrefix}config:mode";
+		var modeVal = await db.StringGetAsync(key);
 
-		Console.WriteLine($"[Config] Mode updated to '{_mode}' at {DateTime.Now}");
+		if (string.IsNullOrWhiteSpace(modeVal))
+		{
+			_mode = "training";
+			await db.StringSetAsync(key, _mode, RefreshInterval);
+			Console.WriteLine($"[Config] Mode key not found. Defaulting to 'training' and setting in Redis.");
+		}
+		else
+		{
+			_mode = modeVal!;
+			Console.WriteLine($"[Config] Mode loaded from Redis as '{_mode}' at {DateTime.Now}");
+		}
 	}
+
+
 
 	public static bool IsTrainingMode() => _mode == "training";
 

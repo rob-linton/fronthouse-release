@@ -21,7 +21,7 @@ public class ProxyMiddleware
 			return;
 		}
 
-		var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+		var ip = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
 		var path = context.Request.Path.ToString();
 
 		if (await BlacklistService.ShouldBlockAsync(ip, path))

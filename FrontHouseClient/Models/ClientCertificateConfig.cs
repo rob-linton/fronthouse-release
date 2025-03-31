@@ -20,6 +20,12 @@ public class ClientCertificateConfig
 		var dir = Path.GetDirectoryName(CertPath);
 		var file = Path.GetFileName(CertPath);
 
+		if (String.IsNullOrEmpty(CertPath))
+		{
+			Console.WriteLine("[mTLS] No certificate path specified, skipping mTLS setup");
+			return;
+		}
+
 		_watcher = new FileSystemWatcher(dir, file)
 		{
 			NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.CreationTime

@@ -1,26 +1,36 @@
-﻿using DotNetEnv; // For .env support
+﻿using DotNetEnv;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using StackExchange.Redis;
-using Newtonsoft.Json; // Use this for JSON manipulation
+using Newtonsoft.Json;
 using System.Linq;
 
-// Load environment variables from the .env file
+// Load .env variables
 Env.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 
-string value = Environment.GetEnvironmentVariable("REDIS_CONNECTION_STRING") ?? "localhost:6379";
+// Register Redis with custom connection options
+builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
+{
+	var redisConnection = Environment.GetEnvironmentVariable("REDIS_CONNECTION_STRING") ?? "localhost:6379";
 
-// Configure services
-builder.Services
-	.AddSingleton<IConnectionMultiplexer>(_ =>
-		ConnectionMultiplexer.Connect(value));
+	var options = new ConfigurationOptions
+	{
+		EndPoints = { redisConnection }
+#if DEBUG
+#else
+		, Ssl = true
+#endif
+	};
+
+	return ConnectionMultiplexer.Connect(options);
+});
 
 var app = builder.Build();
 
-// Middleware to enforce token+key authentication and rate limiting with logging and expiration
+// Middleware for authentication, rate limiting, expiration, and logging
 app.Use(async (context, next) =>
 {
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
@@ -29,7 +39,7 @@ app.Use(async (context, next) =>
 	var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 	var now = DateTime.UtcNow;
 
-	// General IP rate limiting
+	// IP rate limiting
 	var ipRateKey = $"rate:ip:{ip}";
 	var ipRequestCount = await db.StringIncrementAsync(ipRateKey);
 	await db.KeyExpireAsync(ipRateKey, TimeSpan.FromMinutes(1));
@@ -64,7 +74,6 @@ app.Use(async (context, next) =>
 		return;
 	}
 
-	// Token expiration check (tokenExpirations is a hash: token => expiry timestamp)
 	var expiration = await db.HashGetAsync("tokenExpirations", token.ToString());
 	if (!expiration.IsNullOrEmpty && DateTime.TryParse(expiration.ToString(), out var expiryDate))
 	{
@@ -76,7 +85,6 @@ app.Use(async (context, next) =>
 		}
 	}
 
-	// Per-token rate limiting
 	var tokenRateKey = $"rate:token:{token}";
 	var tokenRequestCount = await db.StringIncrementAsync(tokenRateKey);
 	await db.KeyExpireAsync(tokenRateKey, TimeSpan.FromMinutes(1));
@@ -88,7 +96,6 @@ app.Use(async (context, next) =>
 		return;
 	}
 
-	// Basic request logging
 	var logEntry = new
 	{
 		Time = now,
@@ -98,11 +105,12 @@ app.Use(async (context, next) =>
 		Method = context.Request.Method
 	};
 	await db.ListLeftPushAsync("requestLogs", JsonConvert.SerializeObject(logEntry));
-	await db.ListTrimAsync("requestLogs", 0, 999); // Keep last 1000
+	await db.ListTrimAsync("requestLogs", 0, 999);
 
 	await next();
 });
 
+// Config API
 app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext context, string key) =>
 {
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
@@ -122,7 +130,7 @@ app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext cont
 		return;
 	}
 
-	string redisConfigKey = "config";
+	const string redisConfigKey = "config";
 
 	if (context.Request.Method == "GET")
 	{
@@ -164,9 +172,7 @@ app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext cont
 	}
 });
 
-
-
-// Admin-only token management (requires X-Admin-Token)
+// Admin Token Management
 app.MapMethods("/admin/tokens", new[] { "GET", "POST", "DELETE" }, async (HttpContext context) =>
 {
 	var adminToken = Environment.GetEnvironmentVariable("ADMIN_TOKEN") ?? "supersecret";
@@ -198,7 +204,6 @@ app.MapMethods("/admin/tokens", new[] { "GET", "POST", "DELETE" }, async (HttpCo
 		{
 			await db.HashSetAsync("apiTokens", token, key);
 
-			// Optional: support token expiration
 			if (obj.TryGetValue("expires", out var expires) && DateTime.TryParse(expires, out var expiry))
 			{
 				await db.HashSetAsync("tokenExpirations", token, expiry.ToString("o"));
@@ -232,7 +237,7 @@ app.MapMethods("/admin/tokens", new[] { "GET", "POST", "DELETE" }, async (HttpCo
 	}
 });
 
-// Define the /lookup endpoint for URLs
+// Lookup endpoints
 app.MapGet("/lookup", async (HttpContext context) =>
 {
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
@@ -245,7 +250,6 @@ app.MapGet("/lookup", async (HttpContext context) =>
 	await context.Response.WriteAsync(json);
 });
 
-// Define the /lookup/ips endpoint
 app.MapGet("/lookup/ips", async (HttpContext context) =>
 {
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
@@ -258,7 +262,6 @@ app.MapGet("/lookup/ips", async (HttpContext context) =>
 	await context.Response.WriteAsync(json);
 });
 
-// Define the /lookup/urls endpoint (duplicate of /lookup)
 app.MapGet("/lookup/urls", async (HttpContext context) =>
 {
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
