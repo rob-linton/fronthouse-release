@@ -16,7 +16,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{91130499-7
 		docker on ubuntu.txt = docker on ubuntu.txt
 	EndProjectSection
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FrontHouseTestApi", "..\FrontHouseTestApi\FrontHouseTestApi.csproj", "{F2B32844-C888-4B16-A9DA-5C56A980B006}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseTestApi", "..\FrontHouseTestApi\FrontHouseTestApi.csproj", "{F2B32844-C888-4B16-A9DA-5C56A980B006}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FrontHouseDashboard", "..\FrontHouseDashboard\FrontHouseDashboard.csproj", "{96381DE3-F119-49DD-A355-07BD2E98141C}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -44,6 +46,10 @@ Global
 		{F2B32844-C888-4B16-A9DA-5C56A980B006}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F2B32844-C888-4B16-A9DA-5C56A980B006}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F2B32844-C888-4B16-A9DA-5C56A980B006}.Release|Any CPU.Build.0 = Release|Any CPU
+		{96381DE3-F119-49DD-A355-07BD2E98141C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{96381DE3-F119-49DD-A355-07BD2E98141C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{96381DE3-F119-49DD-A355-07BD2E98141C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{96381DE3-F119-49DD-A355-07BD2E98141C}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
