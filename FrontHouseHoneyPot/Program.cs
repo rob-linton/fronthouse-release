@@ -100,7 +100,7 @@ class Program
 			var connection = context.Connection;
 			string ip = context.Request.Headers["X-Real-IP"].FirstOrDefault() ?? connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-			string url = $"{request.Path}{request.QueryString}".ToLower();
+			string url = $"{request.Path}".ToLower();
 
 			var now = DateTime.UtcNow;
 			var random = new Random(Guid.NewGuid().GetHashCode());
