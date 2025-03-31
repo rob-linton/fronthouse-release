@@ -12,7 +12,7 @@ public class ProxyRoute
 		ClientCertificate = new ClientCertificateConfig();
 		Targets = new List<ProxyTarget>();
 	}
-
+	public int? RateLimitPerMinute { get; set; }
 	public string PathRegex { get; set; }
 	[JsonIgnore] public Regex CompiledRegex => new Regex(PathRegex, RegexOptions.Compiled);
 	public string LoadBalancing { get; set; }

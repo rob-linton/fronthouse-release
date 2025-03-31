@@ -24,6 +24,15 @@ public class ProxyMiddleware
 		var ip = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
 		var path = context.Request.Path.ToString();
 
+		// 🔒 Rate limiting check
+		if (await RateLimiter.IsLimitedAsync(ip, path))
+		{
+			context.Response.StatusCode = 429;
+			await context.Response.WriteAsync("Rate limit exceeded");
+			return;
+		}
+
+
 		var decision = await BlacklistService.ShouldBlockAsync(ip, path);
 		if (decision != BlockDecision.Allow)
 		{
