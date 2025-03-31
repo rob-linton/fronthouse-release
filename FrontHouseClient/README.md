@@ -1,10 +1,18 @@
-﻿Here is your updated and complete **`README.md`** with the enhanced, full feature list fully integrated in place of the old one:
+﻿Absolutely! Here's your **updated and complete `README.md`**, now including:
+
+- ✅ All recent rate limiting changes:
+  - Global
+  - Per-IP
+  - Per-route
+- ✅ `.env` options for rate limits
+- ✅ `config.json` updates for per-route limits
+- ✅ Redis keys used by the limiter
 
 ---
 
 # 🏠 FrontHouseClient
 
-**FrontHouseClient** is a modular, high-performance reverse proxy with smart request filtering, traffic control, mTLS support, and adaptive behavior based on real-time analytics. Built for privacy-aware routing, resilience to abuse, and observability across distributed environments.
+**FrontHouseClient** is a modular, high-performance reverse proxy with smart request filtering, rate limiting, mTLS support, and adaptive behavior based on real-time analytics. Built for privacy-aware routing, resilience to abuse, and observability across distributed environments.
 
 ---
 
@@ -14,7 +22,9 @@
 - 📊 Per-IP behavior tracking + learning
 - ☁️ Distributed Redis-backed state
 - 🔄 Self-healing config + cert reload
-- 🧠 Training/production behavior switching
+- 🔐 TLS termination and mTLS upstream
+- 🧠 Training/production mode switching
+- 🚦 Integrated Redis-based rate limiting
 
 ---
 
@@ -34,6 +44,18 @@
   - Tracks request outcome ratio per IP
   - Blocks IPs falling below credibility thresholds
   - Automatically unblocks well-behaved IPs
+
+---
+
+### 🚦 Rate Limiting (Redis-Based)
+
+- ✅ Global per-IP rate limit (e.g. 100 req/min)
+- ✅ Per-IP independent rate limit (separate from routing)
+- ✅ Per-route rate limit per IP (e.g. `/admin` can be 10/min)
+- ✅ Configurable via `.env` and `config.json`
+- ✅ Efficient fixed-window algorithm using Redis keys
+- ✅ Bucket expiration to prevent memory bloat
+- ✅ Clear console logging when rate limits are hit
 
 ---
 
@@ -82,45 +104,23 @@
 
 ### 🧠 Redis-Backed Intelligence
 
-- 🧠 Stores total and blocked requests per IP
-- 🧠 Tracks allow flags for IPs that regain trust
+- 🧠 Tracks total and blocked requests per IP
+- 🧠 Maintains allow-list flags for trusted IPs
 - 🧠 Stores whitelisted/blacklisted URLs
-- 🧠 Tracks global 5xx response patterns for learning suppression
-- 🧠 Respects Redis TTLs for request counters (sliding expiration)
+- 🧠 Tracks global 5xx patterns for learning suppression
+- 🧠 TTL-based counters (sliding expiration) for IP stats and limits
 
 ---
 
 ### 🔧 Configuration & DevOps
 
-- ✅ **All runtime config from `.env`**
-  - API keys, Redis config, thresholds, and learning logic
+- ✅ **Runtime config from `.env`**
+  - API keys, Redis config, thresholds, TLS, and rate limits
 - ✅ **Route configuration from `config.json`**
-- 🔄 **Hot-reloads config.json** on file change
+  - Regex routes, upstreams, sticky session, circuit breaker
+- 🔄 **Hot-reloads `config.json`** on file change
 - 🔄 **Hot-reloads mTLS certificates** automatically
-- ✅ **Modular startup** via ASP.NET `Startup.cs` and Kestrel
-- ✅ **Minimal NuGet dependencies** for performance and portability
-
----
-
-### ⚙️ Observability & Logging
-
-- ✅ Console logging of:
-  - Routing decisions
-  - Circuit state changes
-  - Learning actions
-  - IP credibility status
-- ✅ Training logs show each allow/block decision and learning action
-- ✅ Logs clearly differentiate training/production behaviors
-
----
-
-### 📤 Remote Blacklist Syncing
-
-- ✅ Syncs blacklist from `https://fronthouse.example.invalid/api/lookup/urls`
-- ✅ Authenticated using `KEY` and `TOKEN`
-- 🔁 Auto-refreshes every 60 seconds
-- ✅ Ignores duplicates and trims URLs
-- ✅ Fails gracefully with logging
+- ✅ Minimal NuGet dependencies for performance and portability
 
 ---
 
@@ -129,15 +129,6 @@
 - 💾 All state shared via Redis — supports horizontal scaling
 - 🧊 Stateless proxy instance — restart-safe
 - ✅ Shared circuit breaking, load balancing, blacklisting across nodes
-
----
-
-### 🛡️ Anti-Abuse Design
-
-- ✅ First-10-request rule prevents false positives for new IPs
-- ✅ Behavior-based IP trust, not IP allowlists
-- ✅ Bans only occur after bad behavior ratio is proven
-- ✅ Multiple fallback checks (whitelist, remote blacklist, local blacklist)
 
 ---
 
@@ -192,15 +183,16 @@ In **production mode**, the proxy evaluates each request against a set of escala
 
 ## ⚙️ `config.json` Structure
 
-This file contains **route configuration only**. All sensitive/configurable runtime settings live in `.env`.
+This file contains **route-specific configuration**. All sensitive settings are in `.env`.
 
-### 🧾 Schema
+### 🧾 Example Schema
 
 ```json
 {
   "Routes": [
     {
       "PathRegex": "^/api",
+      "RateLimitPerMinute": 30,
       "LoadBalancing": "WeightedRoundRobin",
       "StickySession": {
         "Enabled": true,
@@ -241,12 +233,6 @@ This file contains **route configuration only**. All sensitive/configurable runt
 
 ---
 
-## 🧠 Learning System
-
-See feature list above for full learning + rate limiting + safety mechanisms.
-
----
-
 ## 🧠 Redis Keys
 
 | Redis Key | Purpose |
@@ -256,12 +242,12 @@ See feature list above for full learning + rate limiting + safety mechanisms.
 | `CLIENT:req:allow:{ip}` | IP is trusted even if matching blacklist |
 | `CLIENT:urls:whitelist` | Known good URLs |
 | `CLIENT:urls:blacklist` | Known bad URLs |
-| `CLIENT:learning:lock:{ip}:{path}` | Rate limiter for learning updates |
-| `CLIENT:learning:global5xx` | Timestamped list of 5xxs |
-| `CLIENT:learning:paused` | Indicates system-wide learning pause |
 | `CLIENT:config:mode` | Current operational mode |
+| `ratelimit:{ip}:{minute}` | Global rate limit bucket per IP |
+| `ratelimit:ip:{ip}:{minute}` | Per-IP general bucket |
+| `ratelimit:{ip}:{path}:{minute}` | Per-route rate bucket |
 
-> `CLIENT:` is configurable via `.env` as `REDIS_CLIENT_PREFIX`.
+> Prefixes (`CLIENT:` and `ratelimit:`) are configurable in `.env`.
 
 ---
 
@@ -285,23 +271,26 @@ See feature list above for full learning + rate limiting + safety mechanisms.
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| `REDIS_CONNECTIONSTRING` | Connection string to Redis | *(required)* |
+| `REDIS_CONNECTIONSTRING` | Redis connection string | *(required)* |
 | `REDIS_CLIENT_PREFIX` | Prefix for proxy Redis keys | `CLIENT:` |
-| `REDIS_RATELIMITPREFIX` | Prefix for rate limiting keys | `ratelimit:` |
+| `REDIS_RATELIMIT_PREFIX` | Prefix for rate limiting keys | `ratelimit:` |
 
 ### 🚫 Blocking
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `BLOCK_THRESHOLD` | `double` | `0.5` | If credibility ≥ this, allow IP |
-| `BLOCK_HARD_THRESHOLD` | `double` | `0.2` | Below this → block even if unknown |
+| `BLOCK_HARD_THRESHOLD` | `double` | `0.2` | Below this → block even if URL is clean |
 
-### 🧠 Learning
+### 🚦 Rate Limiting
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `LEARNING_RATE_LIMIT_SECONDS` | `int` | `30` | Delay between updates for same IP+URL |
-| `LEARNING_GLOBAL_5XX_THRESHOLD` | `int` | `20` | Max 5xxs before pause triggered |
-| `LEARNING_GLOBAL_5XX_WINDOW_SECONDS` | `int` | `60` | Time window to evaluate 5xx threshold |
-| `LEARNING_PAUSE_DURATION_SECONDS` | `int` | `300` | Pause duration once threshold is hit |
+| `RATE_LIMIT_ENABLED` | `bool` | `true` | Enable/disable all rate limiting |
+| `RATE_LIMIT_GLOBAL_PER_MINUTE` | `int` | `100` | Max requests per IP across all paths |
+| `RATE_LIMIT_PER_IP_PER_MINUTE` | `int` | `200` | Max requests per IP (independent of route) |
+| *config.json* → `RateLimitPerMinute` | `int?` | *per route* | Per-IP limit for each route |
 
+---
+
+Let me know if you'd like this dropped into a new file, ZIP, or canvas!
