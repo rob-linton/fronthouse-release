@@ -85,7 +85,8 @@ public static class BlacklistService
 
 	private static async Task RefreshModeAsync()
 	{
-		var db = _redis.GetDatabase();
+		var db = ProxyConfig.RedisConnection.GetDatabase();
+
 		var key = $"{ClientPrefix}config:mode";
 		var modeVal = await db.StringGetAsync(key);
 
@@ -108,14 +109,16 @@ public static class BlacklistService
 
 	public static async Task UpdateLocalListsAsync(string path, bool isSuccess)
 	{
-		var db = _redis.GetDatabase();
+		var db = ProxyConfig.RedisConnection.GetDatabase();
+
 		string listKey = isSuccess ? $"{ClientPrefix}urls:whitelist" : $"{ClientPrefix}urls:blacklist";
 		await db.SetAddAsync(listKey, path);
 	}
 
 	public static async Task<bool> ShouldBlockAsync(string ip, string path)
 	{
-		var db = _redis.GetDatabase();
+		var db = ProxyConfig.RedisConnection.GetDatabase();
+
 
 		if (IsTrainingMode())
 			return false;

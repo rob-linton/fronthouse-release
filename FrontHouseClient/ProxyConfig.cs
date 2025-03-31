@@ -31,6 +31,7 @@ public class ProxyConfig
 			Routes = doc.Routes ?? new List<ProxyRoute>(),
 			SslCertPath = EnvHelper.Require("SSL_CERT_PATH"),
 			SslCertPassword = EnvHelper.Require("SSL_CERT_PASSWORD"),
+
 			Redis = new RedisConfig
 			{
 				ConnectionString = EnvHelper.Require("REDIS_CONNECTIONSTRING"),
@@ -38,11 +39,19 @@ public class ProxyConfig
 			}
 		};
 
-		// ⬇️ Connect Redis once
-		if (!string.IsNullOrEmpty(config.Redis.ConnectionString))
+		var options = new ConfigurationOptions
 		{
-			RedisConnection = ConnectionMultiplexer.Connect(config.Redis.ConnectionString);
-		}
+			EndPoints = { config.Redis.ConnectionString }
+#if DEBUG
+			// No SSL in debug
+#else
+            ,Ssl = true
+#endif
+		};
+
+		// ⬇️ Connect Redis once
+		RedisConnection = ConnectionMultiplexer.Connect(options);
+		
 
 		// ⬇️ Watch client certs for mTLS targets
 		foreach (var route in config.Routes)

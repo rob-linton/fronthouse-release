@@ -142,29 +142,32 @@ public class ProxyMiddleware
 	private static async Task TrackIpAsync(string ip, bool blocked)
 	{
 		var redis = ProxyConfig.RedisConnection.GetDatabase();
+		//var redis = RedisHelper.Db;
 		string totalKey = $"{ClientPrefix}req:total:{ip}";
 		string blockedKey = $"{ClientPrefix}req:blocked:{ip}";
 		string allowAllKey = $"{ClientPrefix}req:allow:{ip}";
+		TimeSpan ttl = TimeSpan.FromHours(1);
 
+		// Increment and update expiry (sliding expiration)
 		var total = await redis.StringIncrementAsync(totalKey);
-		if (total == 1)
-		{
-			await redis.KeyExpireAsync(totalKey, TimeSpan.FromHours(1));
-			await redis.KeyExpireAsync(blockedKey, TimeSpan.FromHours(1));
-		}
+		await redis.KeyExpireAsync(totalKey, ttl);
 
 		if (blocked)
+		{
 			await redis.StringIncrementAsync(blockedKey);
+			await redis.KeyExpireAsync(blockedKey, ttl);
+		}
 
+		// Evaluate credibility
 		var blockedCount = (long)(await redis.StringGetAsync(blockedKey));
 		var goodRatio = 1.0 - (double)blockedCount / total;
-
 		double blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
 
 		if (goodRatio >= blockThreshold)
 		{
-			await redis.StringSetAsync(allowAllKey, "1", TimeSpan.FromHours(1));
+			await redis.StringSetAsync(allowAllKey, "1", ttl);
 			Console.WriteLine($"[IP Credibility] {ip} is whitelisted (good ratio: {goodRatio:P0})");
 		}
 	}
+
 }
