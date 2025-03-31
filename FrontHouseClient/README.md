@@ -1,15 +1,4 @@
-﻿Absolutely! Here's your **updated and complete `README.md`**, now including:
-
-- ✅ All recent rate limiting changes:
-  - Global
-  - Per-IP
-  - Per-route
-- ✅ `.env` options for rate limits
-- ✅ `config.json` updates for per-route limits
-- ✅ Redis keys used by the limiter
-
----
-
+﻿
 # 🏠 FrontHouseClient
 
 **FrontHouseClient** is a modular, high-performance reverse proxy with smart request filtering, rate limiting, mTLS support, and adaptive behavior based on real-time analytics. Built for privacy-aware routing, resilience to abuse, and observability across distributed environments.
@@ -291,6 +280,3 @@ This file contains **route-specific configuration**. All sensitive settings are 
 | `RATE_LIMIT_PER_IP_PER_MINUTE` | `int` | `200` | Max requests per IP (independent of route) |
 | *config.json* → `RateLimitPerMinute` | `int?` | *per route* | Per-IP limit for each route |
 
----
-
-Let me know if you'd like this dropped into a new file, ZIP, or canvas!
