@@ -24,7 +24,8 @@ public class ProxyMiddleware
 		var ip = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
 		var path = context.Request.Path.ToString();
 
-		if (await BlacklistService.ShouldBlockAsync(ip, path))
+		bool shouldBlock = await BlacklistService.ShouldBlockAsync(ip, path);
+		if (shouldBlock)
 		{
 			await TrackIpAsync(ip, blocked: true);
 			context.Response.StatusCode = 403;
@@ -32,6 +33,7 @@ public class ProxyMiddleware
 			return;
 		}
 
+		// Circuit breaker
 		if (route.CircuitBreaker != null && route.CircuitOpenedAt.HasValue)
 		{
 			var secondsOpen = (DateTime.UtcNow - route.CircuitOpenedAt.Value).TotalSeconds;
@@ -112,6 +114,8 @@ public class ProxyMiddleware
 		{
 			context.Response.StatusCode = 502;
 			await context.Response.WriteAsync($"Upstream error: {lastEx?.Message}");
+			await BlacklistService.UpdateLocalListsAsync(path, isSuccess: false);
+			await TrackIpAsync(ip, blocked: true);
 			return;
 		}
 
