@@ -98,7 +98,8 @@ class Program
 		{
 			var request = context.Request;
 			var connection = context.Connection;
-			string ip = connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
+			string ip = context.Request.Headers["X-Real-IP"].FirstOrDefault() ?? connection.RemoteIpAddress?.ToString() ?? "unknown";
+
 			string url = $"{request.Path}{request.QueryString}".ToLower();
 
 			var now = DateTime.UtcNow;
