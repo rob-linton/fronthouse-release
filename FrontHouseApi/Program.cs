@@ -40,7 +40,7 @@ app.Use(async (context, next) =>
 	var now = DateTime.UtcNow;
 
 	// IP rate limiting
-	var ipRateKey = $"rate:ip:{ip}";
+	var ipRateKey = $"API:rate:ip:{ip}";
 	var ipRequestCount = await db.StringIncrementAsync(ipRateKey);
 	await db.KeyExpireAsync(ipRateKey, TimeSpan.FromMinutes(1));
 
@@ -85,7 +85,7 @@ app.Use(async (context, next) =>
 		}
 	}
 
-	var tokenRateKey = $"rate:token:{token}";
+	var tokenRateKey = $"API:rate:token:{token}";
 	var tokenRequestCount = await db.StringIncrementAsync(tokenRateKey);
 	await db.KeyExpireAsync(tokenRateKey, TimeSpan.FromMinutes(1));
 

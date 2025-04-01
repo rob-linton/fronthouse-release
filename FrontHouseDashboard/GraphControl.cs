@@ -10,6 +10,7 @@ namespace RedisGraphViewer
 	public class GraphControl : Control
 	{
 		private readonly List<GraphPoint> _activePoints = new();
+		private readonly List<GraphPoint> _activePointsNew = new();
 		private readonly Dictionary<(int x, int y), GraphPoint> _cellData = new();
 		private readonly ToolTip _tooltip = new();
 		private readonly Random _rand = new();
@@ -50,6 +51,9 @@ namespace RedisGraphViewer
 
 		public void UpdateData(List<GraphPoint> newPoints)
 		{
+			_activePointsNew.Clear();
+			_activePointsNew.AddRange(newPoints);
+
 			var now = DateTime.UtcNow;
 
 			lock (_activePoints)
@@ -155,7 +159,7 @@ namespace RedisGraphViewer
 			var lines = new List<string>
 			{
 				$"Prefix: {Prefix}",
-				$"Active: {_activePoints.Count}",
+				$"Active: {_activePointsNew.Count}",
 				$"Last Refresh: {(DateTime.UtcNow - _lastRefreshTime).TotalSeconds:F1}s ago"
 			};
 
