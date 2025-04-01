@@ -31,6 +31,7 @@ namespace RedisGraphViewer
 
 
 		public async Task<List<GraphPoint>> GetBlockRatesAsync()
+		//public async Task<List<GraphPoint>> GetBlockRatesAsyncDummy()
 		{
 			var server = _redis.GetServer(_redis.GetEndPoints()[0]);
 			var totalKeys = server.Keys(pattern: $"{_prefix}:req:total:*").ToArray();
@@ -64,7 +65,8 @@ namespace RedisGraphViewer
 					Blocked = blocked,
 					Credibility = credibility,
 					TotalMinutes = totalMinutes,
-					IsBlocked = isBlocked
+					IsBlocked = isBlocked,
+					IpAddress = suffix
 				};
 				data.Add(point);
 			}
@@ -72,7 +74,7 @@ namespace RedisGraphViewer
 			return data;
 		}
 
-		public List<GraphPoint> GenerateDummyData()
+		public async Task<List<GraphPoint>> GetBlockRatesAsyncDD()
 		{
 			var data = new List<GraphPoint>();
 			var rand = new Random();

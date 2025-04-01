@@ -2,7 +2,8 @@
 
 public static class RateLimiter
 {
-	private static readonly string Prefix = EnvHelper.Get("REDIS_RATELIMIT_PREFIX", "ratelimit:");
+	private static readonly string RatelimitPrefix = EnvHelper.Get("REDIS_RATELIMIT_PREFIX", "ratelimit:");
+	private static readonly string Prefix = EnvHelper.Get("REDIS_CLIENT_PREFIX", "CLIENT:");
 	private static readonly bool IsEnabled = EnvHelper.Get("RATE_LIMIT_ENABLED", "true").ToLower() == "true";
 	private static readonly int GlobalLimit = EnvHelper.GetInt("RATE_LIMIT_GLOBAL_PER_MINUTE", 100);
 	private static readonly int PerIpLimit = EnvHelper.GetInt("RATE_LIMIT_PER_IP_PER_MINUTE", 200);
@@ -16,7 +17,7 @@ public static class RateLimiter
 		var minuteWindow = now.ToString("yyyyMMddHHmm");
 
 		// 🌐 Global rate limit per IP
-		var globalKey = $"{Prefix}{ip}:{minuteWindow}";
+		var globalKey = $"{Prefix}{RatelimitPrefix}{ip}:{minuteWindow}";
 		var globalCount = await db.StringIncrementAsync(globalKey);
 		await db.KeyExpireAsync(globalKey, TimeSpan.FromMinutes(2));
 
@@ -27,7 +28,7 @@ public static class RateLimiter
 		}
 
 		// 👤 Per-IP independent limit
-		var ipKey = $"{Prefix}ip:{ip}:{minuteWindow}";
+		var ipKey = $"{Prefix}{RatelimitPrefix}ip:{ip}:{minuteWindow}";
 		var ipCount = await db.StringIncrementAsync(ipKey);
 		await db.KeyExpireAsync(ipKey, TimeSpan.FromMinutes(2));
 
@@ -44,7 +45,7 @@ public static class RateLimiter
 
 		if (routeLimit.HasValue)
 		{
-			var routeKey = $"{Prefix}{ip}:{path}:{minuteWindow}";
+			var routeKey = $"{Prefix}{RatelimitPrefix}{ip}:{path}:{minuteWindow}";
 			var routeCount = await db.StringIncrementAsync(routeKey);
 			await db.KeyExpireAsync(routeKey, TimeSpan.FromMinutes(2));
 

@@ -33,8 +33,8 @@ public class ProxyConfig
 			Redis = new RedisConfig
 			{
 				ConnectionString = EnvHelper.Require("REDIS_CONNECTIONSTRING"),
-				RateLimitPrefix = EnvHelper.Get("REDIS_RATELIMITPREFIX", "ratelimit:")
-			}
+				RateLimitPrefix = EnvHelper.Get("REDIS_CLIENT_PREFIX", "CLIENT:") + EnvHelper.Get("REDIS_RATELIMITPREFIX", "ratelimit:")
+}
 		};
 
 		var options = new ConfigurationOptions

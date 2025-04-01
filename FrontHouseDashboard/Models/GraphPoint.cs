@@ -6,5 +6,6 @@ public class GraphPoint
 	public int TotalMinutes { get; set; }
 	public bool IsBlocked { get; set; }
 	public DateTime Timestamp { get; set; } = DateTime.UtcNow;
+	public string? IpAddress { get; set; }
 }
 

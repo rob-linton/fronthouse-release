@@ -17,6 +17,8 @@ namespace RedisGraphViewer
 		private const int FadeInSeconds = 10;
 		private const int FadeStartSeconds = 10;
 		private const int TotalLifespanSeconds = 40;
+		private const int Padding = 10;
+		private const int RightExtraPadding = 100;
 
 		private DateTime _lastRefreshTime;
 		private string _prefix = "CLIENT";
@@ -63,12 +65,14 @@ namespace RedisGraphViewer
 				_lastRefreshTime = now;
 			}
 		}
-
 		protected override void OnPaint(PaintEventArgs e)
 		{
 			base.OnPaint(e);
 			var g = e.Graphics;
 			g.Clear(Color.Black);
+
+			float usableWidth = Width - Padding * 2 - RightExtraPadding;
+			float usableHeight = Height - Padding * 2;
 
 			List<GraphPoint> snapshot;
 			lock (_activePoints)
@@ -85,8 +89,8 @@ namespace RedisGraphViewer
 			int minuteRange = maxMinute - minMinute + 1;
 			int credibilityRange = 100;
 
-			float cellWidth = (float)Width / minuteRange;
-			float cellHeight = (float)Height / credibilityRange;
+			float cellWidth = usableWidth / minuteRange;
+			float cellHeight = usableHeight / credibilityRange;
 
 			_cellData.Clear();
 			var now = DateTime.UtcNow;
@@ -119,24 +123,35 @@ namespace RedisGraphViewer
 				float normTotal = Math.Min(1, (float)(point.Total / maxTotal));
 				float radius = 8 + normTotal * 40;
 
-				float centerX = Width - (x * cellWidth) - (cellWidth / 2);
-				float centerY = yGrid * cellHeight + (cellHeight / 2);
+				float centerX = Padding + (x * cellWidth) + (cellWidth / 2);
+				float centerY = Padding + yGrid * cellHeight + (cellHeight / 2);
 
 				using var path = new System.Drawing.Drawing2D.GraphicsPath();
 				path.AddEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2);
+
+				Color coreColor = GetBlockedColor(point.Total, maxTotal);
+				
 				using var brush = new System.Drawing.Drawing2D.PathGradientBrush(path)
 				{
-					CenterColor = Color.FromArgb((int)(alpha * 255), GetTotalColor(point.Total, maxTotal)),
-					SurroundColors = new[] { Color.FromArgb(0, GetTotalColor(point.Total, maxTotal)) }
+					CenterColor = Color.FromArgb((int)(alpha * 255), coreColor),
+					SurroundColors = new[] { Color.FromArgb(0, coreColor) }
 				};
 				g.FillPath(brush, path);
-
+				
 				var cell = (x, yGrid);
 				if (!_cellData.ContainsKey(cell))
 					_cellData[cell] = point;
 			}
 
-			// Draw title and stats
+			DrawTitle(g);
+			DrawGrid(g, minuteRange, credibilityRange, cellWidth, cellHeight);
+			DrawAxes(g, minuteRange, credibilityRange, cellWidth, cellHeight);
+			//DrawLegend(g, Padding + 20, Height - Padding - 35 - 10, 90, 10);
+			//DrawSizeLegend(g, Padding + 100 + 20, Height - Padding - 50 - 50, maxTotal);
+			DrawVerticalCredibilityLegend(g);
+		}
+		private void DrawTitle(Graphics g)
+		{
 			var lines = new List<string>
 			{
 				$"Prefix: {Prefix}",
@@ -146,79 +161,69 @@ namespace RedisGraphViewer
 
 			using var titleFont = new Font(Font.FontFamily, 10, FontStyle.Bold);
 			using var titleBrush = new SolidBrush(Color.White);
-
-			float titleY = 10;
+			float titleY = Padding;
 			foreach (var line in lines)
 			{
 				var size = g.MeasureString(line, titleFont);
-				g.DrawString(line, titleFont, titleBrush, new PointF(10, titleY));
+				g.DrawString(line, titleFont, titleBrush, new PointF(Padding + 20, titleY + 20));
 				titleY += size.Height + 2;
 			}
 
-			// Draw close (X) button in top right
-			Rectangle closeRect = new Rectangle(Width - 25, 5, 20, 20);
+			Rectangle closeRect = new Rectangle(Width - Padding - 20, Padding, 20, 20);
 			using var closeFont = new Font(Font.FontFamily, 10, FontStyle.Bold);
 			using var closeBrush = new SolidBrush(Color.White);
 			using var borderPen = new Pen(Color.Gray);
 			g.DrawRectangle(borderPen, closeRect);
 			g.DrawString("X", closeFont, closeBrush, closeRect.Left + 3, closeRect.Top + 1);
+		}
 
-			// Draw grid
+		private void DrawGrid(Graphics g, int minuteRange, int credibilityRange, float cellWidth, float cellHeight)
+		{
 			using var gridPen = new Pen(Color.FromArgb(40, Color.White));
 			for (int x = 0; x <= minuteRange; x++)
 			{
-				float xLine = Width - (x * cellWidth);
-				g.DrawLine(gridPen, xLine, 0, xLine, Height);
+				float xLine = Padding + (x * cellWidth);
+				g.DrawLine(gridPen, xLine, Padding, xLine, Height - Padding);
 			}
 			for (int yGridLine = 0; yGridLine <= credibilityRange; yGridLine++)
 			{
-				float yLine = yGridLine * cellHeight;
-				g.DrawLine(gridPen, 0, yLine, Width, yLine);
+				float yLine = Padding + yGridLine * cellHeight;
+				g.DrawLine(gridPen, Padding, yLine, Width - Padding - RightExtraPadding, yLine);
 			}
+		}
 
-			// Draw axis labels
+		private void DrawAxes(Graphics g, int minuteRange, int credibilityRange, float cellWidth, float cellHeight)
+		{
 			using var axisFont = new Font(Font.FontFamily, 8);
 			using var axisBrush = new SolidBrush(Color.White);
+
 			for (int x = 0; x <= minuteRange; x += 120)
 			{
-				int totalMin = minMinute + x;
+				int totalMin = x;
 				string label = $"{totalMin}m";
 				var size = g.MeasureString(label, axisFont);
-				float xPos = Width - ((x + 1) * cellWidth) + cellWidth / 2;
-				g.DrawString(label, axisFont, axisBrush, xPos - size.Width / 2, Height - size.Height);
+				float xPos = Padding + (x * cellWidth) + cellWidth / 2;
+				g.DrawString(label, axisFont, axisBrush, xPos - size.Width / 2, Height - Padding - size.Height);
 			}
+
 			for (int yLabel = 0; yLabel <= credibilityRange; yLabel += 10)
 			{
 				string label = (100 - yLabel).ToString();
 				var size = g.MeasureString(label, axisFont);
-				g.DrawString(label, axisFont, axisBrush, 0, yLabel * cellHeight - size.Height / 2);
+				g.DrawString(label, axisFont, axisBrush, Padding - 2, Padding + yLabel * cellHeight - size.Height / 2);
 			}
-
-			DrawLegend(g, 10, Height - 35, 90, 10, maxTotal);
-			DrawSizeLegend(g, 110, Height - 60, maxTotal);
 		}
 
-		private Color GetTotalColor(double total, double maxTotal)
+		private void DrawLegend(Graphics g, int x, int y, int width, int height)
 		{
-			double norm = Math.Min(1, total / maxTotal);
-			int r = norm < 0.5 ? (int)(norm * 2 * 255) : 255;
-			int g = norm < 0.5 ? 0 : (int)((norm - 0.5) * 2 * 255);
-			return Color.FromArgb(r, g, 0);
-		}
-
-		private void DrawLegend(Graphics g, int x, int y, int width, int height, double maxTotal)
-		{
-			for (int i = 0; i < width; i++)
-			{
-				double value = (double)i / width * maxTotal;
-				using var b = new SolidBrush(GetTotalColor(value, maxTotal));
-				g.FillRectangle(b, x + i, y, 1, height);
-			}
-
+			using var redBrush = new SolidBrush(Color.Red);
+			using var greenBrush = new SolidBrush(Color.Green);
+			g.FillRectangle(greenBrush, x, y, width / 2, height);
+			g.FillRectangle(redBrush, x + width / 2, y, width / 2, height);
 			using var f = new Font(Font.FontFamily, 7);
 			using var bText = new SolidBrush(Color.LightGray);
-			g.DrawString("Low", f, bText, x, y + height);
-			g.DrawString("High", f, bText, x + width - 25, y + height);
+			g.DrawString("Allowed", f, bText, x, y + height);
+			g.DrawString("Blocked", f, bText, x + width / 2 - 10, y + height);
 			g.DrawRectangle(Pens.Gray, x, y, width, height);
 		}
 
@@ -229,8 +234,7 @@ namespace RedisGraphViewer
 
 			for (int i = 0; i < testTotals.Length; i++)
 			{
-				float normTotal = Math.Min(1, (float)(testTotals[i] / maxTotal));
-				float radius = 8 + normTotal * 40;
+				float radius = 8 + 40;
 
 				float cx = x + i * 50 + 20;
 				float cy = y + 10;
@@ -250,10 +254,56 @@ namespace RedisGraphViewer
 				g.DrawString(labels[i], f, textBrush, cx - textSize.Width / 2, cy + radius + 2);
 			}
 		}
+		private void DrawVerticalCredibilityLegend(Graphics g)
+		{
+			int legendHeight = Height - Padding * 2;
+			int sectionRed = (int)(legendHeight * 0.2);
+			int sectionOrange = (int)(legendHeight * 0.3);
+			int sectionGreen = legendHeight - sectionRed - sectionOrange;
+
+			int x = Width - Padding - 90;
+			int width = 5;
+
+			int yGreen = Padding;
+			int yOrange = yGreen + sectionGreen;
+			int yRed = yOrange + sectionOrange;
+
+			// Draw green section (top)
+			using var greenBrush = new SolidBrush(Color.Green);
+			g.FillRectangle(greenBrush, x, yGreen, width, sectionGreen);
+			DrawLegendLabel(g, "good     ", x + 30, yGreen, width, sectionGreen);
+
+			// Orange section
+			using var orangeBrush = new SolidBrush(Color.Orange);
+			g.FillRectangle(orangeBrush, x, yOrange, width, sectionOrange);
+			DrawLegendLabel(g, "suspect", x + 30, yOrange, width, sectionOrange);
+
+			// Red section (bottom)
+			using var redBrush = new SolidBrush(Color.Red);
+			g.FillRectangle(redBrush, x, yRed, width, sectionRed);
+			DrawLegendLabel(g, "blocked", x + 30, yRed, width, sectionRed);
+
+			// Divider lines
+			using var dividerPen = new Pen(Color.White);
+			g.DrawLine(dividerPen, x, yGreen, x + width, yGreen);                       // Top
+			g.DrawLine(dividerPen, x, yOrange, x + width, yOrange);                   // Between green & orange
+			g.DrawLine(dividerPen, x, yRed, x + width, yRed);                         // Between orange & red
+			g.DrawLine(dividerPen, x, yRed + sectionRed, x + width, yRed + sectionRed); // Bottom
+		}
+
+		private void DrawLegendLabel(Graphics g, string text, int x, int y, int width, int height)
+		{
+			using var f = new Font(Font.FontFamily, 10);
+			using var textBrush = new SolidBrush(Color.White);
+			var size = g.MeasureString(text, f);
+			g.DrawString(text, f, textBrush,
+				x + (width - size.Width) / 2,
+				y + (height - size.Height) / 2);
+		}
 
 		private void GraphControl_MouseClick(object? sender, MouseEventArgs e)
 		{
-			Rectangle closeRect = new Rectangle(Width - 25, 5, 20, 20);
+			Rectangle closeRect = new Rectangle(Width - Padding - 20, Padding, 20, 20);
 			if (closeRect.Contains(e.Location))
 			{
 				Application.Exit();
@@ -269,23 +319,44 @@ namespace RedisGraphViewer
 			int minuteRange = maxMinute - minMinute + 1;
 			int credibilityRange = 100;
 
-			float cellWidth = (float)Width / minuteRange;
-			float cellHeight = (float)Height / credibilityRange;
+			float usableWidth = Width - Padding * 2 - RightExtraPadding;
+			float usableHeight = Height - Padding * 2;
 
-			int xIndex = (int)((Width - e.X) / cellWidth);
-			int yIndex = (int)(e.Y / cellHeight);
+			float cellWidth = usableWidth / minuteRange;
+			float cellHeight = usableHeight / credibilityRange;
 
-			var cell = (x: xIndex, y: yIndex);
+			int xIndex = (int)((e.X - Padding) / cellWidth);
+			int yIndex = (int)((e.Y - Padding) / cellHeight);
 
-			if (_cellData.TryGetValue(cell, out var point))
+			for (int dx = -2; dx <= 2; dx++)
 			{
-				string text = $"Minutes: {point.TotalMinutes}\nCredibility: {point.Credibility:F1}%\nTotal: {point.Total:F0}\nBlocked: {point.Blocked:F0}";
-				_tooltip.Show(text, this, e.Location.X + 10, e.Location.Y + 10, 2000);
+				for (int dy = -2; dy <= 2; dy++)
+				{
+					var cell = (x: xIndex + dx, y: yIndex + dy);
+					if (_cellData.TryGetValue(cell, out var point))
+					{
+						string text = $"IP: {point.IpAddress}\nMinutes: {point.TotalMinutes}\nCredibility: {point.Credibility:F1}%\nTotal: {point.Total:F0}\nBlocked: {point.Blocked:F0}";
+						_tooltip.Show(text, this, e.Location.X + 10, e.Location.Y + 10, 2000);
+						return;
+					}
+				}
 			}
-			else
-			{
-				_tooltip.Hide(this);
-			}
+
+			_tooltip.Hide(this);
 		}
+
+		private Color GetBlockedColor(double total, double maxTotal)
+		{
+			if (maxTotal <= 0) return Color.Green;
+
+			double ratio = Math.Clamp(total / maxTotal, 0, 1);
+
+			int r = (int)(ratio * 255);       // red increases with total
+			int g = (int)((1 - ratio) * 255); // green decreases with total
+			int b = 0;
+
+			return Color.FromArgb(r, g, b);
+		}
+
 	}
 }
