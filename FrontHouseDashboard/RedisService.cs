@@ -29,11 +29,8 @@ namespace RedisGraphViewer
             _prefix = prefix;
         }
 
-#if DEBUG
-		public async Task<List<GraphPoint>> GetBlockRatesAsyncIGNOREME()
-#else
+
 		public async Task<List<GraphPoint>> GetBlockRatesAsync()
-#endif
 		{
 			var server = _redis.GetServer(_redis.GetEndPoints()[0]);
 			var totalKeys = server.Keys(pattern: $"{_prefix}:req:total:*").ToArray();
@@ -74,16 +71,13 @@ namespace RedisGraphViewer
 
 			return data;
 		}
-#if DEBUG
-		public async Task<List<GraphPoint>> GetBlockRatesAsync()
-#else
+
 		public List<GraphPoint> GenerateDummyData()
-#endif
 		{
 			var data = new List<GraphPoint>();
 			var rand = new Random();
 
-			for (int i = 0; i < 10000; i++)
+			for (int i = 0; i < 1000; i++)
 			{
 				int totalMinutes = rand.Next(1, 1501); // 1 to 1500
 				double total = rand.Next(1, 1000); // total > 0
