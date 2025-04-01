@@ -5,4 +5,6 @@ public class GraphPoint
 	public double Blocked { get; set; }
 	public int TotalMinutes { get; set; }
 	public bool IsBlocked { get; set; }
+	public DateTime Timestamp { get; set; } = DateTime.UtcNow;
 }
+

@@ -8,44 +8,67 @@ namespace RedisGraphViewer
 {
 	public class GraphControl : Control
 	{
-		private List<GraphPoint> _data = new();
-		private List<GraphPoint> _targetData = new();
-		private Dictionary<(int x, int y), GraphPoint> _cellData = new();
+		private List<GraphPoint> _activePoints = new();
+		private readonly Queue<GraphPoint> _pendingPoints = new();
+		private readonly Dictionary<(int x, int y), GraphPoint> _cellData = new();
+		private readonly ToolTip _tooltip = new();
+		private readonly Random _rand = new();
 
-		private ToolTip _tooltip = new ToolTip();
-		private System.Windows.Forms.Timer _animationTimer;
-		private int _animationStep = 0;
-		private const int MaxSteps = 10;
+		private const int TotalLifespanSeconds = 10;
+		private const int FadeInDurationMs = 2000;
+		private const int DripDurationMs = 10_000;
+
+		private DateTime _lastRefreshTime;
+		private int _lastDripCount = 0;
+
+		private System.Windows.Forms.Timer _refreshTimer;
+		private System.Windows.Forms.Timer _dripTimer;
 
 		public GraphControl()
 		{
 			DoubleBuffered = true;
 			MouseMove += GraphControl_MouseMove;
+
+			_refreshTimer = new System.Windows.Forms.Timer { Interval = 1000 / 30 };
+			_refreshTimer.Tick += (s, e) => Invalidate();
+			_refreshTimer.Start();
+
+			_dripTimer = new System.Windows.Forms.Timer { Interval = 100 }; // 10x per second
+			_dripTimer.Tick += DripTimer_Tick;
+			_dripTimer.Start();
 		}
 
-		public void UpdateData(List<GraphPoint> data)
+		public void UpdateData(List<GraphPoint> newPoints)
 		{
-			_targetData = data;
-			_animationStep = 0;
+			_pendingPoints.Clear();
+			_lastRefreshTime = DateTime.UtcNow;
+			_lastDripCount = newPoints.Count;
 
-			if (_animationTimer == null)
+			foreach (var point in newPoints.OrderBy(_ => _rand.Next()))
 			{
-				_animationTimer = new System.Windows.Forms.Timer();
-				_animationTimer.Interval = 30;
-				_animationTimer.Tick += (s, e) =>
-				{
-					_animationStep++;
-					if (_animationStep >= MaxSteps)
-					{
-						_data = new List<GraphPoint>(_targetData);
-						_targetData.Clear(); // Done transitioning
-						_animationTimer.Stop();
-					}
-					Invalidate();
-				};
+				_pendingPoints.Enqueue(point);
+			}
+		}
+
+		private void DripTimer_Tick(object sender, EventArgs e)
+		{
+			if (_pendingPoints.Count == 0 || _lastDripCount == 0) return;
+
+			var elapsed = DateTime.UtcNow - _lastRefreshTime;
+			if (elapsed.TotalMilliseconds >= DripDurationMs)
+			{
+				_pendingPoints.Clear();
+				return;
 			}
 
-			_animationTimer.Start();
+			int dripRate = Math.Max(1, _lastDripCount / (DripDurationMs / _dripTimer.Interval));
+
+			for (int i = 0; i < dripRate && _pendingPoints.Count > 0; i++)
+			{
+				var point = _pendingPoints.Dequeue();
+				point.Timestamp = DateTime.UtcNow;
+				_activePoints.Add(point);
+			}
 		}
 
 		protected override void OnPaint(PaintEventArgs e)
@@ -54,85 +77,54 @@ namespace RedisGraphViewer
 			var g = e.Graphics;
 			g.Clear(Color.Black);
 
-			if ((_data == null || _data.Count == 0) && (_targetData == null || _targetData.Count == 0))
+			if (_activePoints == null || _activePoints.Count == 0)
 				return;
 
-			int minMinute = Math.Min(
-				_data.Any() ? _data.Min(p => p.TotalMinutes) : int.MaxValue,
-				_targetData.Any() ? _targetData.Min(p => p.TotalMinutes) : int.MaxValue
-			);
-			int maxMinute = Math.Max(
-				_data.Any() ? _data.Max(p => p.TotalMinutes) : 0,
-				_targetData.Any() ? _targetData.Max(p => p.TotalMinutes) : 0
-			);
-			int minuteRange = Math.Max(1, maxMinute - minMinute + 1);
+			int minMinute = 0;
+			int maxMinute = 1440;
+			int minuteRange = maxMinute - minMinute + 1;
 			int credibilityRange = 100;
 
 			float cellWidth = (float)Width / minuteRange;
 			float cellHeight = (float)Height / credibilityRange;
 
 			_cellData.Clear();
+			var now = DateTime.UtcNow;
 
-			// FADE TRANSITION
-			float t = Math.Min(1f, _animationStep / (float)MaxSteps);
+			_activePoints = _activePoints
+				.Where(p => (now - p.Timestamp).TotalSeconds < TotalLifespanSeconds)
+				.ToList();
 
-			if (_data != null)
-				DrawPoints(g, _data, 1f - t, minMinute, cellWidth, cellHeight);
+			if (_activePoints.Count == 0) return;
 
-			if (_targetData != null && _targetData.Count > 0)
-				DrawPoints(g, _targetData, t, minMinute, cellWidth, cellHeight);
-
-			// Draw grid lines
-			using var gridPen = new Pen(Color.FromArgb(40, Color.White));
-			for (int x = 0; x <= minuteRange; x++)
-			{
-				float xLine = Width - (x * cellWidth);
-				g.DrawLine(gridPen, xLine, 0, xLine, Height);
-			}
-			for (int y = 0; y <= credibilityRange; y++)
-			{
-				float yLine = y * cellHeight;
-				g.DrawLine(gridPen, 0, yLine, Width, yLine);
-			}
-
-			// Axis labels
-			using var axisFont = new Font(Font.FontFamily, 8);
-			using var axisBrush = new SolidBrush(Color.White);
-
-			for (int x = 0; x <= minuteRange; x += Math.Max(1, minuteRange / 10))
-			{
-				int totalMin = minMinute + x;
-				string label = totalMin.ToString();
-				var size = g.MeasureString(label, axisFont);
-				float xPos = Width - ((x + 1) * cellWidth) + cellWidth / 2;
-				g.DrawString(label, axisFont, axisBrush,
-					xPos - size.Width / 2,
-					Height - size.Height);
-			}
-
-			for (int y = 0; y <= credibilityRange; y += 10)
-			{
-				string label = (100 - y).ToString();
-				var size = g.MeasureString(label, axisFont);
-				g.DrawString(label, axisFont, axisBrush,
-					0,
-					y * cellHeight - size.Height / 2);
-			}
-
-			DrawLegend(g, Width - 120, Height - 30, 100, 10, MaxTotal());
-			DrawSizeLegend(g, Width - 180, Height - 60, MaxTotal());
-		}
-
-		private void DrawPoints(Graphics g, List<GraphPoint> points, float alpha, int minMinute, float cellWidth, float cellHeight)
-		{
-			if (points == null || points.Count == 0)
-				return;
-
-			double maxTotal = points.Max(p => p.Total);
+			double maxTotal = _activePoints.Max(p => p.Total);
 			if (maxTotal <= 0) maxTotal = 1;
 
-			foreach (var point in points)
+			foreach (var point in _activePoints)
 			{
+				double ageMs = (now - point.Timestamp).TotalMilliseconds;
+				float alpha = 1f;
+
+				if (ageMs < FadeInDurationMs)
+				{
+					alpha = (float)(ageMs / FadeInDurationMs);
+				}
+				else if (ageMs > TotalLifespanSeconds * 1000)
+				{
+					continue; // expired
+				}
+				else
+				{
+					float fadeOutStart = FadeInDurationMs;
+					float fadeOutEnd = TotalLifespanSeconds * 1000;
+					alpha = 1f - (float)((ageMs - fadeOutStart) / (fadeOutEnd - fadeOutStart));
+				}
+
+				alpha = Math.Max(0, Math.Min(1, alpha));
+
+				if (point.TotalMinutes < minMinute || point.TotalMinutes > maxMinute)
+					continue;
+
 				int x = point.TotalMinutes - minMinute;
 				int y = (int)(100 - point.Credibility);
 
@@ -155,12 +147,40 @@ namespace RedisGraphViewer
 				if (!_cellData.ContainsKey(cell))
 					_cellData[cell] = point;
 			}
-		}
 
-		private double MaxTotal()
-		{
-			var all = _data.Concat(_targetData);
-			return all.Any() ? all.Max(p => p.Total) : 1;
+			// Grid lines
+			using var gridPen = new Pen(Color.FromArgb(40, Color.White));
+			for (int x = 0; x <= minuteRange; x++)
+			{
+				float xLine = Width - (x * cellWidth);
+				g.DrawLine(gridPen, xLine, 0, xLine, Height);
+			}
+			for (int y = 0; y <= credibilityRange; y++)
+			{
+				float yLine = y * cellHeight;
+				g.DrawLine(gridPen, 0, yLine, Width, yLine);
+			}
+
+			// Axis
+			using var axisFont = new Font(Font.FontFamily, 8);
+			using var axisBrush = new SolidBrush(Color.White);
+			for (int x = 0; x <= minuteRange; x += 120)
+			{
+				int totalMin = minMinute + x;
+				string label = $"{totalMin}m";
+				var size = g.MeasureString(label, axisFont);
+				float xPos = Width - ((x + 1) * cellWidth) + cellWidth / 2;
+				g.DrawString(label, axisFont, axisBrush, xPos - size.Width / 2, Height - size.Height);
+			}
+			for (int y = 0; y <= credibilityRange; y += 10)
+			{
+				string label = (100 - y).ToString();
+				var size = g.MeasureString(label, axisFont);
+				g.DrawString(label, axisFont, axisBrush, 0, y * cellHeight - size.Height / 2);
+			}
+
+			DrawLegend(g, Width - 120, Height - 30, 100, 10, maxTotal);
+			DrawSizeLegend(g, Width - 180, Height - 60, maxTotal);
 		}
 
 		private Color GetTotalColor(double total, double maxTotal)
@@ -231,9 +251,9 @@ namespace RedisGraphViewer
 		{
 			if (_cellData == null || _cellData.Count == 0) return;
 
-			int minMinute = _data.Concat(_targetData).Min(p => p.TotalMinutes);
-			int maxMinute = _data.Concat(_targetData).Max(p => p.TotalMinutes);
-			int minuteRange = Math.Max(1, maxMinute - minMinute + 1);
+			int minMinute = 0;
+			int maxMinute = 1440;
+			int minuteRange = maxMinute - minMinute + 1;
 			int credibilityRange = 100;
 
 			float cellWidth = (float)Width / minuteRange;
