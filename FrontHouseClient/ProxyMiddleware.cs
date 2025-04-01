@@ -155,7 +155,7 @@ public class ProxyMiddleware
 		string totalKey = $"{ClientPrefix}req:total:{ip}";
 		string blockedKey = $"{ClientPrefix}req:blocked:{ip}";
 		string allowAllKey = $"{ClientPrefix}req:allow:{ip}";
-		TimeSpan ttl = TimeSpan.FromHours(1);
+		TimeSpan ttl = TimeSpan.FromHours(24);
 
 		var total = await redis.StringIncrementAsync(totalKey);
 		await redis.KeyExpireAsync(totalKey, ttl);
