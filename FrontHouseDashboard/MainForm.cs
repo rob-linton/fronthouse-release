@@ -90,7 +90,7 @@ namespace RedisGraphViewer
 			ClientSize = new Size(800, 600);
 			FormBorderStyle = FormBorderStyle.None;
 			Name = "MainForm";
-			Text = "Redis Graph Viewer";
+			Text = "fronthouse.example.invalid";
 			WindowState = FormWindowState.Maximized;
 			ResumeLayout(false);
 		}
