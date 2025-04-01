@@ -177,7 +177,7 @@ namespace RedisGraphViewer
 			using var closeFont = new Font(Font.FontFamily, 10, FontStyle.Bold);
 			using var closeBrush = new SolidBrush(Color.White);
 			using var borderPen = new Pen(Color.Gray);
-			g.DrawRectangle(borderPen, closeRect);
+			//g.DrawRectangle(borderPen, closeRect);
 			g.DrawString("X", closeFont, closeBrush, closeRect.Left + 3, closeRect.Top + 1);
 		}
 
@@ -310,7 +310,17 @@ namespace RedisGraphViewer
 			Rectangle closeRect = new Rectangle(Width - Padding - 20, Padding, 20, 20);
 			if (closeRect.Contains(e.Location))
 			{
-				Application.Exit();
+				if (MainForm.ActiveForm.FormBorderStyle == FormBorderStyle.None)
+				{
+					MainForm.ActiveForm.FormBorderStyle = FormBorderStyle.Sizable;
+				}
+				else
+				{
+					MainForm.ActiveForm.FormBorderStyle = FormBorderStyle.None;
+					MainForm.ActiveForm.WindowState = FormWindowState.Maximized;
+				}
+
+				//Application.Exit();
 			}
 		}
 

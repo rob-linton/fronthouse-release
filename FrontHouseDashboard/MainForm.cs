@@ -83,15 +83,15 @@ namespace RedisGraphViewer
 		private void InitializeComponent()
 		{
 			SuspendLayout();
+			// 
+			// MainForm
+			// 
 			BackColor = Color.Black;
 			ClientSize = new Size(800, 600);
+			FormBorderStyle = FormBorderStyle.None;
 			Name = "MainForm";
 			Text = "Redis Graph Viewer";
-
-			// ➕ FULL SCREEN MODE
-			FormBorderStyle = FormBorderStyle.None;
 			WindowState = FormWindowState.Maximized;
-
 			ResumeLayout(false);
 		}
 	}
