@@ -50,7 +50,14 @@ namespace RedisGraphViewer
 
 		private void InitializeComponent()
 		{
-
+			SuspendLayout();
+			// 
+			// MainForm
+			// 
+			BackColor = Color.Black;
+			ClientSize = new Size(284, 261);
+			Name = "MainForm";
+			ResumeLayout(false);
 		}
 
 		private async Task RefreshData()

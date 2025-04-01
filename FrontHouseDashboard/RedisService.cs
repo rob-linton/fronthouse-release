@@ -29,11 +29,15 @@ namespace RedisGraphViewer
             _prefix = prefix;
         }
 
-		public async Task<Dictionary<DateTime, double>> GetBlockRatesAsync()
+#if DEBUG
+		public async Task<List<GraphPoint>> GetBlockRatesAsyncIGNOREME()
+#else
+		public async Task<List<GraphPoint>> GetBlockRatesAsync()
+#endif
 		{
 			var server = _redis.GetServer(_redis.GetEndPoints()[0]);
 			var totalKeys = server.Keys(pattern: $"{_prefix}:req:total:*").ToArray();
-			var data = new Dictionary<DateTime, double>();
+			var data = new List<GraphPoint>();
 
 			foreach (var totalKey in totalKeys)
 			{
@@ -41,7 +45,9 @@ namespace RedisGraphViewer
 				var ttl = await _db.KeyTimeToLiveAsync(totalKey);
 				if (ttl == null) continue; // Skip keys without expiry
 
-				var timestamp = DateTime.UtcNow.Add(-ttl.Value); // We want to graph from "how old is this data point"
+				//var timestamp = DateTime.UtcNow.Add(-ttl.Value); // We want to graph from "how old is this data point"
+				var totalMinutes = Convert.ToInt32(ttl.Value.TotalMinutes);
+
 				var totalVal = await _db.StringGetAsync(totalKey);
 				if (!double.TryParse(totalVal, out double total) || total <= 0) continue;
 
@@ -49,16 +55,56 @@ namespace RedisGraphViewer
 				string suffix = totalKey.ToString().Split(':').Last(); // Get the unique suffix
 				var blockedKey = $"{_prefix}:req:blocked:{suffix}";
 
-				if (!await _db.KeyExistsAsync(blockedKey)) continue;
+				var isBlocked = await _db.KeyExistsAsync(blockedKey);
 
 				var blockedVal = await _db.StringGetAsync(blockedKey);
-				if (!double.TryParse(blockedVal, out double blocked)) continue;
+				if (!double.TryParse(blockedVal, out double blocked)) blocked = 0;
 
-				data[timestamp] = (blocked / total) * 100.0;
+				double credibility = (1 - (blocked / total)) * 100.0;
+				var point = new GraphPoint ()
+				{
+					Total = total,
+					Blocked = blocked,
+					Credibility = credibility,
+					TotalMinutes = totalMinutes,
+					IsBlocked = isBlocked
+				};
+				data.Add(point);
 			}
 
 			return data;
 		}
+#if DEBUG
+		public async Task<List<GraphPoint>> GetBlockRatesAsync()
+#else
+		public List<GraphPoint> GenerateDummyData()
+#endif
+		{
+			var data = new List<GraphPoint>();
+			var rand = new Random();
+
+			for (int i = 0; i < 10000; i++)
+			{
+				int totalMinutes = rand.Next(1, 1501); // 1 to 1500
+				double total = rand.Next(1, 1000); // total > 0
+				double blocked = rand.NextDouble() * total; // blocked <= total
+				double credibility = (1 - (blocked / total)) * 100.0;
+
+				var point = new GraphPoint
+				{
+					TotalMinutes = totalMinutes,
+					Total = total,
+					Blocked = blocked,
+					Credibility = credibility,
+					IsBlocked = blocked > 0 // Or however you want to define this
+				};
+
+				data.Add(point);
+			}
+
+			return data;
+		}
+
 
 	}
 }
