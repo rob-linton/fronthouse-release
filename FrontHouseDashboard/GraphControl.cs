@@ -60,7 +60,7 @@ namespace RedisGraphViewer
 			{
 				_activePoints.RemoveAll(p => (now - p.Timestamp).TotalSeconds > TotalLifespanSeconds);
 
-				foreach (var point in newPoints.OrderBy(_ => _rand.Next()))
+				foreach (var point in newPoints)
 				{
 					point.Timestamp = now;
 					_activePoints.Add(point);
@@ -207,14 +207,14 @@ namespace RedisGraphViewer
 				string label = $"{totalMin}m";
 				var size = g.MeasureString(label, axisFont);
 				float xPos = Padding + (x * cellWidth) + cellWidth / 2;
-				g.DrawString(label, axisFont, axisBrush, xPos - size.Width / 2, Height - Padding - size.Height);
+				g.DrawString(label, axisFont, axisBrush, xPos - size.Width / 2, Height - Padding - size.Height - 5);
 			}
 
 			for (int yLabel = 0; yLabel <= credibilityRange; yLabel += 10)
 			{
 				string label = (100 - yLabel).ToString();
 				var size = g.MeasureString(label, axisFont);
-				g.DrawString(label, axisFont, axisBrush, Padding - 2, Padding + yLabel * cellHeight - size.Height / 2);
+				g.DrawString(label, axisFont, axisBrush, Padding - 2 + 5, Padding + yLabel * cellHeight - size.Height / 2);
 			}
 		}
 
@@ -260,39 +260,39 @@ namespace RedisGraphViewer
 		}
 		private void DrawVerticalCredibilityLegend(Graphics g)
 		{
-			int legendHeight = Height - Padding * 2;
+			int legendHeight = Height - Padding * 2 - 10;
 			int sectionRed = (int)(legendHeight * 0.2);
 			int sectionOrange = (int)(legendHeight * 0.3);
 			int sectionGreen = legendHeight - sectionRed - sectionOrange;
 
-			int x = Width - Padding - 90;
-			int width = 5;
+			int x = Width - Padding - 60;
+			int width = 10;
 
-			int yGreen = Padding;
+			int yGreen = Padding + 5;
 			int yOrange = yGreen + sectionGreen;
 			int yRed = yOrange + sectionOrange;
 
 			// Draw green section (top)
 			using var greenBrush = new SolidBrush(Color.Green);
 			g.FillRectangle(greenBrush, x, yGreen, width, sectionGreen);
-			DrawLegendLabel(g, "good     ", x + 30, yGreen, width, sectionGreen);
+			DrawLegendLabel(g, "good", x + 26, yGreen, width, sectionGreen);
 
 			// Orange section
 			using var orangeBrush = new SolidBrush(Color.Orange);
 			g.FillRectangle(orangeBrush, x, yOrange, width, sectionOrange);
-			DrawLegendLabel(g, "suspect", x + 30, yOrange, width, sectionOrange);
+			DrawLegendLabel(g, "suspect", x + 32, yOrange, width, sectionOrange);
 
 			// Red section (bottom)
 			using var redBrush = new SolidBrush(Color.Red);
 			g.FillRectangle(redBrush, x, yRed, width, sectionRed);
-			DrawLegendLabel(g, "blocked", x + 30, yRed, width, sectionRed);
+			DrawLegendLabel(g, "blocked", x + 32, yRed, width, sectionRed);
 
 			// Divider lines
 			using var dividerPen = new Pen(Color.White);
-			g.DrawLine(dividerPen, x, yGreen, x + width, yGreen);                       // Top
-			g.DrawLine(dividerPen, x, yOrange, x + width, yOrange);                   // Between green & orange
-			g.DrawLine(dividerPen, x, yRed, x + width, yRed);                         // Between orange & red
-			g.DrawLine(dividerPen, x, yRed + sectionRed, x + width, yRed + sectionRed); // Bottom
+			g.DrawLine(dividerPen, 0, yGreen, x+5 + width, yGreen);                       // Top
+			g.DrawLine(dividerPen, 0, yOrange, x+5 + width, yOrange);                   // Between green & orange
+			g.DrawLine(dividerPen, 0, yRed, x+5 + width, yRed);                         // Between orange & red
+			g.DrawLine(dividerPen, 0, yRed + sectionRed, x+5 + width, yRed + sectionRed); // Bottom
 		}
 
 		private void DrawLegendLabel(Graphics g, string text, int x, int y, int width, int height)
