@@ -49,57 +49,6 @@ public class ProxyConfig
 		return config;
 	}
 
-	private static ConfigurationOptions ParseConnectionString(string connectionString)
-	{
-		var options = new ConfigurationOptions();
-
-		try
-		{
-			if (connectionString.StartsWith("redis://") || connectionString.StartsWith("rediss://"))
-			{
-				var uri = new Uri(connectionString);
-				
-				// Set SSL based on scheme
-				options.Ssl = uri.Scheme == "rediss";
-
-				// Parse host and port
-				options.EndPoints.Add(uri.Host, uri.Port > 0 ? uri.Port : 6379);
-
-				// Parse username and password from UserInfo
-				if (!string.IsNullOrEmpty(uri.UserInfo))
-				{
-					var credentials = uri.UserInfo.Split(':');
-					if (credentials.Length == 2)
-					{
-						// If we have both username and password
-						if (!string.IsNullOrEmpty(credentials[0]))
-						{
-							options.User = Uri.UnescapeDataString(credentials[0]);
-						}
-						options.Password = Uri.UnescapeDataString(credentials[1]);
-					}
-					else if (credentials.Length == 1)
-					{
-						// If we only have password (format redis://:<password>@host)
-						options.Password = Uri.UnescapeDataString(credentials[0]);
-					}
-				}
-			}
-			else
-			{
-				// Handle legacy format (direct endpoint)
-				options.EndPoints.Add(connectionString);
-				options.Ssl = false;
-			}
-
-			return options;
-		}
-		catch (Exception ex)
-		{
-			throw new ArgumentException($"Invalid Redis connection string format: {ex.Message}", nameof(connectionString));
-		}
-	}
-
 	public static void WatchConfig(string path = "config.json")
 	{
 		var configPath = Path.GetFullPath(path);
