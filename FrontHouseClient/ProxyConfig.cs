@@ -1,6 +1,7 @@
 ﻿using Newtonsoft.Json;
 using StackExchange.Redis;
 using System.Net.Sockets;
+using FrontHouse.Common;
 
 public class ProxyConfig
 {
@@ -17,7 +18,7 @@ public class ProxyConfig
 	public string SslCertPath { get; set; }
 	public string SslCertPassword { get; set; }
 
-	public static ConnectionMultiplexer? RedisConnection { get; private set; }
+	public static IConnectionMultiplexer? RedisConnection { get; private set; }
 	public RedisConfig Redis { get; set; }
 
 	public static ProxyConfig Load(string path = "config.json")
@@ -37,8 +38,7 @@ public class ProxyConfig
 			}
 		};
 
-		var options = ParseConnectionString(config.Redis.ConnectionString);
-		RedisConnection = ConnectionMultiplexer.Connect(options);
+		RedisConnection = RedisConnectionFactory.GetConnection(config.Redis.ConnectionString);
 
 		foreach (var route in config.Routes)
 		{

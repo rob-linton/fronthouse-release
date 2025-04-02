@@ -13,7 +13,7 @@ public static class BlacklistService
 	private static double _hardBlockThreshold = 0.2;
 	private static string _mode = "training";
 	private static readonly string ClientPrefix = EnvHelper.Get("REDIS_CLIENT_PREFIX", "CLIENT:");
-	private static ConnectionMultiplexer _redis => ProxyConfig.RedisConnection!;
+	private static IConnectionMultiplexer _redis => ProxyConfig.RedisConnection!;
 
 	public static async Task InitAsync()
 	{

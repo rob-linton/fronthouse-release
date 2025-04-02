@@ -3,19 +3,19 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using StackExchange.Redis;
+using FrontHouse.Common;
 
 namespace RedisGraphViewer
 {
     public class RedisService
     {
-        private readonly ConnectionMultiplexer _redis;
+        private readonly IConnectionMultiplexer _redis;
         private readonly IDatabase _db;
         private readonly string _prefix;
 
         public RedisService(string connectionString, string prefix)
         {
-            var options = ParseConnectionString(connectionString);
-            _redis = ConnectionMultiplexer.Connect(options);
+            _redis = RedisConnectionFactory.GetConnection(connectionString);
             _db = _redis.GetDatabase();
             _prefix = prefix;
         }

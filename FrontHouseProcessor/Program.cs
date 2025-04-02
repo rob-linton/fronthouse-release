@@ -10,6 +10,7 @@ using Amazon.Kinesis;
 using Amazon.Kinesis.Model;
 using Amazon.Runtime;
 using DotNetEnv;
+using FrontHouse.Common;
 
 namespace KinesisRedisLookupApp
 {
@@ -256,8 +257,7 @@ namespace KinesisRedisLookupApp
 
 			string instanceId = Guid.NewGuid().ToString();
 
-			var options = ParseConnectionString(redisConnection);
-			var redis = ConnectionMultiplexer.Connect(options);
+			var redis = RedisConnectionFactory.GetConnection(redisConnection);
 			var redisDb = redis.GetDatabase();
 
 

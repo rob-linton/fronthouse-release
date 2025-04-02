@@ -15,4 +15,8 @@
     <PackageReference Include="StackExchange.Redis" Version="2.8.31" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\FrontHouse.Common\FrontHouse.Common.csproj" />
+  </ItemGroup>
+
 </Project>
