@@ -76,6 +76,9 @@ namespace RedisGraphViewer
 
 		public async Task<List<GraphPoint>> GetBlockRatesAsyncDD()
 		{
+			// Simulate network latency (100-300ms)
+			await Task.Delay(new Random().Next(100, 300));
+			
 			var data = new List<GraphPoint>();
 			var rand = new Random();
 

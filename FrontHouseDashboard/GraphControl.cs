@@ -18,7 +18,7 @@ namespace RedisGraphViewer
 		private const int FadeInSeconds = 10;
 		private const int FadeStartSeconds = 10;
 		private const int TotalLifespanSeconds = 40;
-		private const int Padding = 10;
+		private new const int Padding = 10;
 		private const int RightExtraPadding = 100;
 
 		private DateTime _lastRefreshTime;
@@ -203,7 +203,7 @@ namespace RedisGraphViewer
 
 			for (int x = 0; x <= minuteRange; x += 120)
 			{
-				int totalMin = x;
+				int totalMin = minuteRange - x; // Reverse the label
 				string label = $"{totalMin}m";
 				var size = g.MeasureString(label, axisFont);
 				float xPos = Padding + (x * cellWidth) + cellWidth / 2;
