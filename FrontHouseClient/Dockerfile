@@ -7,11 +7,11 @@ RUN apt-get update && \
     apt-get install -y clang zlib1g-dev libkrb5-dev && \
     rm -rf /var/lib/apt/lists/*
 
-COPY . ./
+#COPY . ./
+COPY FrontHouseClient ./FrontHouseClient 
+COPY FrontHouse.Common ./FrontHouse.Common
 
-RUN dotnet restore
-
-RUN dotnet publish FrontHouseClient.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o /app/out
+RUN cd FrontHouseClient; dotnet restore; dotnet publish FrontHouseClient.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o /app/out
 
 # --------- RUNTIME STAGE ---------
 FROM ubuntu:22.04 AS runtime
