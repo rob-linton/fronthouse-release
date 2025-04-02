@@ -310,21 +310,22 @@ namespace RedisGraphViewer
 			Rectangle closeRect = new Rectangle(Width - Padding - 20, Padding, 20, 20);
 			if (closeRect.Contains(e.Location))
 			{
-				if (MainForm.ActiveForm.FormBorderStyle == FormBorderStyle.None)
+				var activeForm = MainForm.ActiveForm;
+				if (activeForm == null) return;  // Guard against null ActiveForm
+
+				if (activeForm.FormBorderStyle == FormBorderStyle.None)
 				{
-					MainForm.ActiveForm.FormBorderStyle = FormBorderStyle.Sizable;
+					activeForm.FormBorderStyle = FormBorderStyle.Sizable;
 				}
 				else
 				{
-					MainForm.ActiveForm.FormBorderStyle = FormBorderStyle.None;
-					MainForm.ActiveForm.WindowState = FormWindowState.Maximized;
+					activeForm.FormBorderStyle = FormBorderStyle.None;
+					activeForm.WindowState = FormWindowState.Maximized;
 				}
-
-				//Application.Exit();
 			}
 		}
 
-		private void GraphControl_MouseMove(object sender, MouseEventArgs e)
+		private void GraphControl_MouseMove(object? sender, MouseEventArgs e)
 		{
 			if (_cellData.Count == 0) return;
 

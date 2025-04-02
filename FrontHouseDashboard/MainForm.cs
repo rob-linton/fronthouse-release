@@ -9,14 +9,14 @@ namespace RedisGraphViewer
 {
 	public partial class MainForm : Form
 	{
-		private AppConfig _config;
-		private RedisService _redis;
-		private GraphControl _graph;
-		private System.Threading.Timer _refreshTimer;
+		private AppConfig _config = null!;
+		private RedisService _redis = null!;
+		private readonly GraphControl _graph;
+		private System.Threading.Timer _refreshTimer = null!;
 
-		private string _configPath;
+		private string _configPath = string.Empty;
 
-		public MainForm(string configPath = null)
+		public MainForm(string? configPath = null)
 		{
 			_graph = new GraphControl { Dock = DockStyle.Fill };
 			Controls.Add(_graph);

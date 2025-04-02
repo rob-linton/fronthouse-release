@@ -14,27 +14,68 @@ namespace RedisGraphViewer
 
         public RedisService(string connectionString, string prefix)
         {
-
-			var options = new ConfigurationOptions
-			{
-				EndPoints = { connectionString }
-#if DEBUG
-#else
-				,Ssl = true
-#endif
-			};
-
-			_redis = ConnectionMultiplexer.Connect(options);
+            var options = ParseConnectionString(connectionString);
+            _redis = ConnectionMultiplexer.Connect(options);
             _db = _redis.GetDatabase();
             _prefix = prefix;
         }
 
+        private static ConfigurationOptions ParseConnectionString(string connectionString)
+        {
+            var options = new ConfigurationOptions();
+
+            try
+            {
+                if (connectionString.StartsWith("redis://") || connectionString.StartsWith("rediss://"))
+                {
+                    var uri = new Uri(connectionString);
+                    
+                    // Set SSL based on scheme
+                    options.Ssl = uri.Scheme == "rediss";
+
+                    // Parse host and port
+                    options.EndPoints.Add(uri.Host, uri.Port > 0 ? uri.Port : 6379);
+
+                    // Parse username and password from UserInfo
+                    if (!string.IsNullOrEmpty(uri.UserInfo))
+                    {
+                        var credentials = uri.UserInfo.Split(':');
+                        if (credentials.Length == 2)
+                        {
+                            // If we have both username and password
+                            if (!string.IsNullOrEmpty(credentials[0]))
+                            {
+                                options.User = Uri.UnescapeDataString(credentials[0]);
+                            }
+                            options.Password = Uri.UnescapeDataString(credentials[1]);
+                        }
+                        else if (credentials.Length == 1)
+                        {
+                            // If we only have password (format redis://:<password>@host)
+                            options.Password = Uri.UnescapeDataString(credentials[0]);
+                        }
+                    }
+                }
+                else
+                {
+                    // Handle legacy format (direct endpoint) - assume non-SSL
+                    options.EndPoints.Add(connectionString);
+                    options.Ssl = false;
+                }
+
+                return options;
+            }
+            catch (Exception ex)
+            {
+                throw new ArgumentException($"Invalid Redis connection string format: {ex.Message}", nameof(connectionString));
+            }
+        }
 
 		public async Task<List<GraphPoint>> GetBlockRatesAsync()
 		//public async Task<List<GraphPoint>> GetBlockRatesAsyncDummy()
 		{
 			var server = _redis.GetServer(_redis.GetEndPoints()[0]);
-			var totalKeys = server.Keys(pattern: $"{_prefix}:req:total:*").ToArray();
+			var totalKeys = server.Keys(pattern: $"{_prefix}req:total:*").ToArray();
 			var data = new List<GraphPoint>();
 
 			foreach (var totalKey in totalKeys)
@@ -51,9 +92,7 @@ namespace RedisGraphViewer
 
 				// Get the matching blocked key
 				string suffix = totalKey.ToString().Split(':').Last(); // Get the unique suffix
-				var blockedKey = $"{_prefix}:req:blocked:{suffix}";
-
-				var isBlocked = await _db.KeyExistsAsync(blockedKey);
+				var blockedKey = $"{_prefix}req:blocked:{suffix}";
 
 				var blockedVal = await _db.StringGetAsync(blockedKey);
 				if (!double.TryParse(blockedVal, out double blocked)) blocked = 0;
@@ -65,7 +104,6 @@ namespace RedisGraphViewer
 					Blocked = blocked,
 					Credibility = credibility,
 					TotalMinutes = totalMinutes,
-					IsBlocked = isBlocked,
 					IpAddress = suffix
 				};
 				data.Add(point);
@@ -94,8 +132,7 @@ namespace RedisGraphViewer
 					TotalMinutes = totalMinutes,
 					Total = total,
 					Blocked = blocked,
-					Credibility = credibility,
-					IsBlocked = blocked > 0 // Or however you want to define this
+					Credibility = credibility
 				};
 
 				data.Add(point);
