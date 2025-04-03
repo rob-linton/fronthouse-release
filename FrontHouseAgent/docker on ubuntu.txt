@@ -93,8 +93,7 @@ docker pull registry.invalid/example/fronthouse-client
 # copy in the certs required
 
 # run the client in debug mode
-docker container rm fronthouse-client
-docker run -it --name fronthouse-client -p 80:80 -p 443:443 -v /root/.env:/app/.env -v /root/config.json:/app/config.json -v /root/certs:/app/certs registry.invalid/example/fronthouse-client
+docker run -it -p 80:80 -p 443:443 -v /root/.env:/app/.env -v /root/config.json:/app/config.json -v /root/certs:/app/certs registry.invalid/example/fronthouse-client
 
 -----------------------------------------------------
 # installing the API & processor
