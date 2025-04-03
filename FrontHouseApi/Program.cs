@@ -7,16 +7,43 @@ using Newtonsoft.Json;
 using System.Linq;
 using FrontHouse.Common;
 
+// Print startup banner
+Console.WriteLine(@"
+╔═══════════════════════════════════════════╗
+║           FrontHouse API Server           ║
+║              Starting up...               ║
+╚═══════════════════════════════════════════╝
+");
+
 // Load .env variables
+Console.WriteLine("📝 Loading environment variables...");
 Env.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Register Redis with custom connection options
+Console.WriteLine("🔌 Configuring Redis connection...");
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => 
 	RedisConnectionFactory.GetFromEnvironment());
 
 var app = builder.Build();
+
+// Print listening information
+var urls = app.Urls.ToList();
+if (urls.Any())
+{
+	Console.WriteLine("\n🚀 Server is listening on:");
+	foreach (var url in urls)
+	{
+		Console.WriteLine($"   {url}");
+	}
+}
+else
+{
+	Console.WriteLine("\n🚀 Server is starting...");
+}
+
+Console.WriteLine("✨ FrontHouse API is ready to accept requests\n");
 
 // Middleware for authentication, rate limiting, expiration, and logging
 app.Use(async (context, next) =>
@@ -273,7 +300,7 @@ app.MapGet("/ping", async (HttpContext context) =>
 {
 	var response = new
 	{
-		message = "pong",
+		ping = "pong",
 		redis = "FAIL"  // Default to FAIL
 	};
 
@@ -297,7 +324,7 @@ app.MapGet("/ping", async (HttpContext context) =>
 		try
 		{
 			await db.PingAsync();
-			response = new { message = "pong", redis = "OK" };
+			response = new { ping = "pong", redis = "OK" };
 		}
 		catch (Exception ex)
 		{
