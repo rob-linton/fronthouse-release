@@ -86,8 +86,7 @@ namespace RedisGraphViewer
 					.ToList();
 			}
 
-			if (snapshot.Count == 0) return;
-
+			// Draw the basic grid and axes even if there's no data
 			int minMinute = 0;
 			int maxMinute = 1440;
 			int minuteRange = maxMinute - minMinute + 1;
@@ -96,10 +95,21 @@ namespace RedisGraphViewer
 			float cellWidth = usableWidth / minuteRange;
 			float cellHeight = usableHeight / credibilityRange;
 
+			// Draw empty state message if no data
+			if (snapshot.Count == 0)
+			{
+				DrawEmptyState(g);
+				DrawGrid(g, minuteRange, credibilityRange, cellWidth, cellHeight);
+				DrawAxes(g, minuteRange, credibilityRange, cellWidth, cellHeight);
+				DrawTitle(g);
+				DrawVerticalCredibilityLegend(g);
+				return;
+			}
+
 			_cellData.Clear();
 			var now = DateTime.UtcNow;
 
-			double maxTotal = snapshot.Max(p => p.Total);
+			double maxTotal = snapshot.Count > 0 ? snapshot.Max(p => p.Total) : 1;
 			if (maxTotal <= 0) maxTotal = 1;
 
 			foreach (var point in snapshot)
@@ -373,5 +383,17 @@ namespace RedisGraphViewer
 			return Color.FromArgb(r, g, b);
 		}
 
+		private void DrawEmptyState(Graphics g)
+		{
+			string message = "No data available";
+			using var font = new Font(Font.FontFamily, 14, FontStyle.Bold);
+			using var brush = new SolidBrush(Color.FromArgb(128, Color.White));
+			
+			var size = g.MeasureString(message, font);
+			float x = (Width - size.Width) / 2;
+			float y = (Height - size.Height) / 2;
+			
+			g.DrawString(message, font, brush, x, y);
+		}
 	}
 }

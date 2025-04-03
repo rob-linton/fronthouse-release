@@ -23,42 +23,71 @@ namespace RedisGraphViewer
 		public async Task<List<GraphPoint>> GetBlockRatesAsync()
 		//public async Task<List<GraphPoint>> GetBlockRatesAsyncDummy()
 		{
-			var server = _redis.GetServer(_redis.GetEndPoints()[0]);
-			var totalKeys = server.Keys(pattern: $"{_prefix}req:total:*").ToArray();
-			var data = new List<GraphPoint>();
-
-			foreach (var totalKey in totalKeys)
+			try
 			{
-				// Determine time remaining (TTL) and convert it to the target DateTime (now - ttl)
-				var ttl = await _db.KeyTimeToLiveAsync(totalKey);
-				if (ttl == null) continue; // Skip keys without expiry
+				var server = _redis.GetServer(_redis.GetEndPoints()[0]);
+				var totalKeys = server.Keys(pattern: $"{_prefix}req:total:*").ToArray();
+				var data = new List<GraphPoint>();
 
-				//var timestamp = DateTime.UtcNow.Add(-ttl.Value); // We want to graph from "how old is this data point"
-				var totalMinutes = Convert.ToInt32(ttl.Value.TotalMinutes);
-
-				var totalVal = await _db.StringGetAsync(totalKey);
-				if (!double.TryParse(totalVal, out double total) || total <= 0) continue;
-
-				// Get the matching blocked key
-				string suffix = totalKey.ToString().Split(':').Last(); // Get the unique suffix
-				var blockedKey = $"{_prefix}req:blocked:{suffix}";
-
-				var blockedVal = await _db.StringGetAsync(blockedKey);
-				if (!double.TryParse(blockedVal, out double blocked)) blocked = 0;
-
-				double credibility = (1 - (blocked / total)) * 100.0;
-				var point = new GraphPoint ()
+				if (!totalKeys.Any())
 				{
-					Total = total,
-					Blocked = blocked,
-					Credibility = credibility,
-					TotalMinutes = totalMinutes,
-					IpAddress = suffix
-				};
-				data.Add(point);
-			}
+					Console.WriteLine($"No keys found matching pattern: {_prefix}req:total:*");
+					return new List<GraphPoint>(); // Return empty list instead of null
+				}
 
-			return data;
+				foreach (var totalKey in totalKeys)
+				{
+					try
+					{
+						// Determine time remaining (TTL) and convert it to the target DateTime
+						var ttl = await _db.KeyTimeToLiveAsync(totalKey);
+						if (ttl == null)
+						{
+							Console.WriteLine($"Skipping key without TTL: {totalKey}");
+							continue;
+						}
+
+						var totalMinutes = Convert.ToInt32(ttl.Value.TotalMinutes);
+
+						var totalVal = await _db.StringGetAsync(totalKey);
+						if (!double.TryParse(totalVal, out double total) || total <= 0)
+						{
+							Console.WriteLine($"Invalid total value for key {totalKey}: {totalVal}");
+							continue;
+						}
+
+						// Get the matching blocked key
+						string suffix = totalKey.ToString().Split(':').Last();
+						var blockedKey = $"{_prefix}req:blocked:{suffix}";
+
+						var blockedVal = await _db.StringGetAsync(blockedKey);
+						if (!double.TryParse(blockedVal, out double blocked)) blocked = 0;
+
+						double credibility = (1 - (blocked / total)) * 100.0;
+						var point = new GraphPoint()
+						{
+							Total = total,
+							Blocked = blocked,
+							Credibility = credibility,
+							TotalMinutes = totalMinutes,
+							IpAddress = suffix
+						};
+						data.Add(point);
+					}
+					catch (Exception ex)
+					{
+						Console.WriteLine($"Error processing key {totalKey}: {ex.Message}");
+						continue; // Skip this key and continue with others
+					}
+				}
+
+				return data;
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"Error fetching block rates: {ex.Message}");
+				return new List<GraphPoint>(); // Return empty list on error
+			}
 		}
 
 		public async Task<List<GraphPoint>> GetBlockRatesAsyncDD()

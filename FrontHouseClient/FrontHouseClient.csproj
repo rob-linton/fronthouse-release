@@ -19,8 +19,4 @@
     <ProjectReference Include="..\FrontHouse.Common\FrontHouse.Common.csproj" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Compile Include="Version.cs" />
-  </ItemGroup>
-
 </Project>

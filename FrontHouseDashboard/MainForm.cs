@@ -88,7 +88,7 @@ namespace RedisGraphViewer
 			// 
 			BackColor = Color.Black;
 			ClientSize = new Size(800, 600);
-			FormBorderStyle = FormBorderStyle.None;
+			//FormBorderStyle = FormBorderStyle.None;
 			Name = "MainForm";
 			Text = "fronthouse.example.invalid";
 			WindowState = FormWindowState.Maximized;
