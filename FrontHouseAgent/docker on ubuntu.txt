@@ -58,8 +58,10 @@ sudo apt-get install redis
 vi /etc/redis/redis.conf
 
 # comment out the bind localhost line
+#bind 127.0.0.1 -::1
 
 # set a password in the requirepass line
+requirepass REPLACE_WITH_LOCAL_REDIS_PASSWORD
 
 # install the client
 --------------------
@@ -82,8 +84,8 @@ docker pull registry.invalid/example/fronthouse-client
 # create a certs directory
 # copy in the certs required
 
-# run the client
-docker run -d --name fronthouse-client -p 80:80 -p 443:443 -v ${PWD}/.env:/app/.env -v ${PWD}/config.json:/app/config.json -v ${PWD}/certs:/app/certs fronthouse-client
+# run the client in debug mode
+docker run -it --name fronthouse-client -p 80:80 -p 443:443 -v ${pwd}/.env:/app/.env -v ${pwd}/config.json:/app/config.json -v ${pwd}/certs:/app/certs fronthouse-client
 
 
 

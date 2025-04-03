@@ -48,7 +48,7 @@ echo "------------------------"
 # Build Docker image
 echo "🐳 Building Docker image..."
 echo "Command: docker build -f FrontHouseClient/Dockerfile ."
-if docker build -f FrontHouseClient/Dockerfile .; then
+if docker build -f FrontHouseClient/Dockerfile -t registry.invalid/example/fronthouse-client .; then
     echo "✓ Docker build completed successfully"
 else
     echo "❌ Docker build failed"

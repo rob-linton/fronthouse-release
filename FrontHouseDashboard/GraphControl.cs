@@ -188,7 +188,7 @@ namespace RedisGraphViewer
 			using var closeBrush = new SolidBrush(Color.White);
 			using var borderPen = new Pen(Color.Gray);
 			//g.DrawRectangle(borderPen, closeRect);
-			g.DrawString("X", closeFont, closeBrush, closeRect.Left + 3, closeRect.Top + 1);
+			g.DrawString("[ ]", closeFont, closeBrush, closeRect.Left + 3, closeRect.Top + 1);
 		}
 
 		private void DrawGrid(Graphics g, int minuteRange, int credibilityRange, float cellWidth, float cellHeight)
