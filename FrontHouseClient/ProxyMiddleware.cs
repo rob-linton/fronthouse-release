@@ -157,20 +157,41 @@ public class ProxyMiddleware
 		context.Response.StatusCode = (int)responseMessage.StatusCode;
 		foreach (var header in responseMessage.Headers)
 		{
-			context.Response.Headers[header.Key] = header.Value.ToArray();
+			if (!IsRestrictedHeader(header.Key))
+			{
+				context.Response.Headers[header.Key] = header.Value.ToArray();
+			}
 		}
 
 		foreach (var header in responseMessage.Content.Headers)
 		{
-			context.Response.Headers[header.Key] = header.Value.ToArray();
+			if (!IsRestrictedHeader(header.Key))
+			{
+				context.Response.Headers[header.Key] = header.Value.ToArray();
+			}
 		}
+
+		// Remove problematic headers
 		context.Response.Headers.Remove("transfer-encoding");
+		context.Response.Headers.Remove("connection");
+		context.Response.Headers.Remove("keep-alive");
+		context.Response.Headers.Remove("upgrade");
+		context.Response.Headers.Remove("proxy-connection");
 
 		await responseMessage.Content.CopyToAsync(context.Response.Body);
 
 		bool responseSuccess = responseMessage.IsSuccessStatusCode;
 		await BlacklistService.UpdateLocalListsAsync(path, responseSuccess);
 		await TrackIpAsync(ip, blocked: !responseSuccess);
+	}
+
+	private bool IsRestrictedHeader(string headerName)
+	{
+		return headerName.Equals("Connection", StringComparison.OrdinalIgnoreCase) ||
+			   headerName.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase) ||
+			   headerName.Equals("Keep-Alive", StringComparison.OrdinalIgnoreCase) ||
+			   headerName.Equals("Upgrade", StringComparison.OrdinalIgnoreCase) ||
+			   headerName.Equals("Proxy-Connection", StringComparison.OrdinalIgnoreCase);
 	}
 
 	private async Task HandleWebSocketRequest(HttpContext context, ProxyRoute route)
