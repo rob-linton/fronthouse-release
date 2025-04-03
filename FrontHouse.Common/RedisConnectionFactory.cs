@@ -9,12 +9,23 @@ public static class RedisConnectionFactory
 
     public static IConnectionMultiplexer GetConnection(string connectionString)
     {
+        Console.WriteLine($"🔌 Connecting to Redis: {connectionString}");
+        
         lock (_lock)
         {
             if (!_connections.TryGetValue(connectionString, out var lazyConnection))
             {
                 lazyConnection = new Lazy<IConnectionMultiplexer>(() => 
-                    ConnectionMultiplexer.Connect(ParseConnectionString(connectionString)));
+                {
+                    var options = ParseConnectionString(connectionString);
+                    Console.WriteLine($"📝 Redis configuration:");
+                    Console.WriteLine($"   - Endpoints: {string.Join(", ", options.EndPoints.Select(e => e.ToString()))}");
+                    Console.WriteLine($"   - SSL: {options.Ssl}");
+                    Console.WriteLine($"   - AbortOnConnectFail: {options.AbortOnConnectFail}");
+                    Console.WriteLine($"   - User: {(string.IsNullOrEmpty(options.User) ? "none" : options.User)}");
+                    Console.WriteLine($"   - Password: {(string.IsNullOrEmpty(options.Password) ? "none" : "****")}");
+                    return ConnectionMultiplexer.Connect(options);
+                });
                 _connections[connectionString] = lazyConnection;
             }
             return lazyConnection.Value;
@@ -24,6 +35,7 @@ public static class RedisConnectionFactory
     public static IConnectionMultiplexer GetFromEnvironment(string envVarName = "REDIS_CONNECTION_STRING", string defaultValue = "redis://localhost:6379")
     {
         var connectionString = Environment.GetEnvironmentVariable(envVarName) ?? defaultValue;
+        Console.WriteLine($"🔑 Using Redis connection string from environment variable '{envVarName}'");
         return GetConnection(connectionString);
     }
 
