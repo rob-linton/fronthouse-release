@@ -29,7 +29,10 @@ public static class RedisConnectionFactory
 
     private static ConfigurationOptions ParseConnectionString(string connectionString)
     {
-        var options = new ConfigurationOptions();
+        var options = new ConfigurationOptions
+        {
+            AbortOnConnectFail = false  // Enable continuous retry
+        };
 
         try
         {
