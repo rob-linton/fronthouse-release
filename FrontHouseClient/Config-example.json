@@ -1,69 +1,58 @@
 {
-  "routes": [
-
+  "Routes": [
     {
-      "pathRegex": "^/api",
+      "PathRegex": "^/api",
       "RateLimitPerMinute": 30,
-      "loadBalancing": "WeightedRoundRobin",
-      "stickySession": {
-        "enabled": true,
-        "strategy": "Cookie",
-        "cookieName": "STICKY"
-
+      "LoadBalancing": "WeightedRoundRobin",
+      "StickySession": {
+        "Enabled": true,
+        "Strategy": "Cookie",
+        "CookieName": "STICKY"
       },
-      "retryPolicy": {
-        "maxRetries": 2,
-        "retryDelayMs": 250
-
+      "RetryPolicy": {
+        "MaxRetries": 2,
+        "RetryDelayMs": 250
       },
-      "circuitBreaker": {
-        "failureThreshold": 5,
-        "openPeriodSeconds": 30
-
+      "CircuitBreaker": {
+        "FailureThreshold": 5,
+        "OpenPeriodSeconds": 30
       },
-      "clientCertificate": {
-        "certPath": "./certs/client.pfx",
-        "certPassword": "clientpassword"
-
+      "ClientCertificate": {
+        "CertPath": "./certs/client.pfx",
+        "CertPassword": "clientpassword"
       },
-      "targets": [
-
+      "Targets": [
         {
-          "url": "http://localhost:5001",
-          "weight": 3,
-          "healthCheck": {
-            "type": "http",
-            "path": "/health",
-            "intervalSeconds": 10
-
+          "Url": "http://localhost:5001",
+          "Weight": 3,
+          "HealthCheck": {
+            "Type": "http",
+            "Path": "/health",
+            "IntervalSeconds": 10
           }
         },
         {
-          "url": "http://localhost:5002",
-          "weight": 1,
-          "healthCheck": {
-            "type": "tcp",
-            "intervalSeconds": 10
-
+          "Url": "http://localhost:5002",
+          "Weight": 1,
+          "HealthCheck": {
+            "Type": "tcp",
+            "IntervalSeconds": 10
           }
         }
       ]
     },
     {
-      "pathRegex": "^/admin",
+      "PathRegex": "^/admin",
       "RateLimitPerMinute": 30,
-      "loadBalancing": "RoundRobin",
-      "targets": [
-
+      "LoadBalancing": "RoundRobin",
+      "Targets": [
         {
-          "url": "http://localhost:6001",
-          "weight": 1
-
+          "Url": "http://localhost:6001",
+          "Weight": 1
         },
         {
-          "url": "http://localhost:6002",
-          "weight": 1
-
+          "Url": "http://localhost:6002",
+          "Weight": 1
         }
       ]
     }

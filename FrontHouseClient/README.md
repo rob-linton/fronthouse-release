@@ -59,6 +59,9 @@
   - Open after N failures
   - Auto-close after configured timeout
 - 🔁 **Retry policy** with configurable delay and attempt count
+- 🛠️ **URL Path Handling**:
+  - `PreserveRequestPath`: Keep original request path when forwarding (default: false)
+  - `PreserveQueryString`: Maintain query parameters when forwarding (default: true)
 
 ---
 
