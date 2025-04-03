@@ -3,11 +3,21 @@ using Microsoft.Extensions.Hosting;
 using DotNetEnv;
 using Newtonsoft.Json;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.Builder;
 
 var config = ProxyConfig.Load();
 ProxyConfig.WatchConfig();
 ProxyConfig.StartHealthChecks();
 BlacklistService.InitAsync().Wait();
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddControllers();
+
+// Log version information
+Console.WriteLine($"FrontHouse Client v{VersionInfo.Version}");
+Console.WriteLine($"Build Date (AEST): {VersionInfo.BuildDate}");
+
+var app = builder.Build();
 
 Host.CreateDefaultBuilder(args)
 	.ConfigureWebHostDefaults(webBuilder =>

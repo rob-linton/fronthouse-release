@@ -26,7 +26,7 @@ docker run -d --rm -p 5000:5000 --env-file .env registry.invalid/example/frontho
 # install nginx and certbot
 sudo apt install nginx certbot python3-certbot-nginx
 
-# create A record
+# create A record pointing to this server so certbot can authentiacte the domain
 
 sudo certbot --nginx -d www1.freepints.org
 (make sure this server has its public IP pointing to this domain first and that HTTP & HTTPS are open)

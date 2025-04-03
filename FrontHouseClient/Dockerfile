@@ -1,17 +1,13 @@
 # --------- BUILD STAGE ---------
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
-WORKDIR /app
-
-# Install required native toolchain for AOT
-RUN apt-get update && \
-    apt-get install -y clang zlib1g-dev libkrb5-dev && \
-    rm -rf /var/lib/apt/lists/*
-
-#COPY . ./
-COPY FrontHouseClient ./FrontHouseClient 
-COPY FrontHouse.Common ./FrontHouse.Common
-
-RUN cd FrontHouseClient; dotnet restore; dotnet publish FrontHouseClient.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o /app/out
+WORKDIR /src
+COPY ["FrontHouseClient/FrontHouseClient.csproj", "FrontHouseClient/"]
+COPY ["FrontHouse.Common/FrontHouse.Common.csproj", "FrontHouse.Common/"]
+RUN dotnet restore "FrontHouseClient/FrontHouseClient.csproj"
+COPY . .
+WORKDIR "/src/FrontHouseClient"
+RUN dotnet build "FrontHouseClient.csproj" -c Release -o /app/build
+RUN dotnet publish "FrontHouseClient.csproj" -c Release -o /app/publish
 
 # --------- RUNTIME STAGE ---------
 FROM ubuntu:22.04 AS runtime
@@ -23,7 +19,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # Copy AOT build output
-COPY --from=build /app/out/ ./
+COPY --from=build /app/publish .
 
 # Remove debug symbol file
 RUN rm -f FrontHouseClient.dbg
