@@ -21,6 +21,13 @@ var app = builder.Build();
 // Middleware for authentication, rate limiting, expiration, and logging
 app.Use(async (context, next) =>
 {
+	// Skip authentication for ping endpoint
+	if (context.Request.Path.StartsWithSegments("/ping"))
+	{
+		await next();
+		return;
+	}
+
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
 
