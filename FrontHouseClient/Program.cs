@@ -18,6 +18,7 @@ Console.WriteLine($"FrontHouse Client v{VersionInfo.Version}");
 Console.WriteLine($"Build Date (AEST): {VersionInfo.BuildDate}");
 
 var app = builder.Build();
+builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.None);
 
 Host.CreateDefaultBuilder(args)
 	.ConfigureWebHostDefaults(webBuilder =>
