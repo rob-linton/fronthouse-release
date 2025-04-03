@@ -1,5 +1,4 @@
-﻿
-# 🏠 FrontHouseClient
+﻿# 🏠 FrontHouseClient
 
 **FrontHouseClient** is a modular, high-performance reverse proxy with smart request filtering, rate limiting, mTLS support, and adaptive behavior based on real-time analytics. Built for privacy-aware routing, resilience to abuse, and observability across distributed environments.
 
@@ -260,7 +259,7 @@ This file contains **route-specific configuration**. All sensitive settings are 
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| `REDIS_CONNECTIONSTRING` | Redis connection string | *(required)* |
+| `REDIS_CONNECTION` | Redis connection string | *(required)* |
 | `REDIS_CLIENT_PREFIX` | Prefix for proxy Redis keys | `CLIENT:` |
 | `REDIS_RATELIMIT_PREFIX` | Prefix for rate limiting keys | `ratelimit:` |
 
@@ -279,4 +278,9 @@ This file contains **route-specific configuration**. All sensitive settings are 
 | `RATE_LIMIT_GLOBAL_PER_MINUTE` | `int` | `100` | Max requests per IP across all paths |
 | `RATE_LIMIT_PER_IP_PER_MINUTE` | `int` | `200` | Max requests per IP (independent of route) |
 | *config.json* → `RateLimitPerMinute` | `int?` | *per route* | Per-IP limit for each route |
+
+## Environment Variables
+
+### Redis Configuration
+- `REDIS_CONNECTION`: Redis connection string (default: redis://localhost:6379)
 

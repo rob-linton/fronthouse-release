@@ -33,7 +33,7 @@ public class ProxyConfig
 			SslCertPassword = EnvHelper.Require("SSL_CERT_PASSWORD"),
 			Redis = new RedisConfig
 			{
-				ConnectionString = EnvHelper.Require("REDIS_CONNECTIONSTRING"),
+				ConnectionString = EnvHelper.Require("REDIS_CONNECTION"),
 				RateLimitPrefix = EnvHelper.Get("REDIS_CLIENT_PREFIX", "CLIENT:") + EnvHelper.Get("REDIS_RATELIMITPREFIX", "ratelimit:")
 			}
 		};

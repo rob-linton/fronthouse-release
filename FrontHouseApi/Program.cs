@@ -24,7 +24,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Register Redis with custom connection options
 Console.WriteLine("🔌 Configuring Redis connection...");
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ => 
-	RedisConnectionFactory.GetFromEnvironment());
+	RedisConnectionFactory.GetFromEnvironment("REDIS_CONNECTION"));
 
 var app = builder.Build();
 

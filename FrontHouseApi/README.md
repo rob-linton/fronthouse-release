@@ -53,7 +53,7 @@ A secure and minimal REST API built with .NET 8 and Redis, designed to handle lo
 Environment variables (in `.env` file):
 
 ```env
-REDIS_CONNECTION_STRING=localhost:6379
+REDIS_CONNECTION=localhost:6379
 ADMIN_TOKEN=supersecret
 ```
 
@@ -132,3 +132,11 @@ dotnet run
 
 ## 📄 License
 MIT License
+
+## Environment Variables
+
+The following environment variables are required:
+
+- `REDIS_CONNECTION`: Redis connection string (default: localhost:6379)
+- `ADMIN_TOKEN`: Admin token for protected endpoints
+- `ASPNETCORE_URLS`: URL to listen on (default in production: http://0.0.0.0:5000)
