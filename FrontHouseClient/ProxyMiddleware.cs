@@ -89,9 +89,26 @@ public class ProxyMiddleware
 			Content = new StreamContent(context.Request.Body)
 		};
 
+		// Get the client's IP address
+		var clientIp = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
+
+		// Copy existing headers first
 		foreach (var header in context.Request.Headers)
 		{
 			requestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+		}
+
+		// Append X-Real-IP header
+		if (requestMessage.Headers.Contains("X-Real-IP"))
+		{
+			var existingValues = requestMessage.Headers.GetValues("X-Real-IP").ToList();
+			existingValues.Add(clientIp);
+			requestMessage.Headers.Remove("X-Real-IP");
+			requestMessage.Headers.TryAddWithoutValidation("X-Real-IP", existingValues);
+		}
+		else
+		{
+			requestMessage.Headers.TryAddWithoutValidation("X-Real-IP", clientIp);
 		}
 
 		HttpResponseMessage? responseMessage = null;

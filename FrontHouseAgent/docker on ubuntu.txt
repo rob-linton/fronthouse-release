@@ -43,6 +43,53 @@ sudo certbot --nginx -d www1.freepints.org
 sudo systemctl reload nginx
 
 
+# installing the client
+-----------------------
+
+# install redis on the management server
+----------------------------------------
+sudo apt-get install lsb-release curl gpg
+curl -fsSL https://packages.redis.io/gpg | sudo gpg --dearmor -o /usr/share/keyrings/redis-archive-keyring.gpg
+sudo chmod 644 /usr/share/keyrings/redis-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/redis-archive-keyring.gpg] https://packages.redis.io/deb $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/redis.list
+sudo apt-get update
+sudo apt-get install redis
+
+vi /etc/redis/redis.conf
+
+# comment out the bind localhost line
+
+# set a password in the requirepass line
+
+# install the client
+--------------------
+
+# install docker
+sudo apt update
+sudo apt install apt-transport-https ca-certificates curl software-properties-common
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo apt-key add -
+sudo add-apt-repository "deb [arch=amd64] https://download.docker.com/linux/ubuntu focal stable"
+sudo apt install docker-ce
+
+# pull down docker image and run
+docker login
+docker pull registry.invalid/example/fronthouse-client
+
+# create the .env file
+
+# create the config.json file
+
+# create a certs directory
+# copy in the certs required
+
+# run the client
+docker run -d --name fronthouse-client -p 80:80 -p 443:443 -v ${PWD}/.env:/app/.env -v ${PWD}/config.json:/app/config.json -v ${PWD}/certs:/app/certs fronthouse-client
+
+
+
+
+
+
 
 
 
