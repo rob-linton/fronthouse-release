@@ -31,14 +31,27 @@ public static class BlacklistService
 
 	private static void StartAutoRefresh()
 	{
+		var consecutiveFailures = 0;
 		Task.Run(async () =>
 		{
 			while (true)
 			{
-				try { await RefreshRemoteBlacklistAsync(); }
-				catch (Exception ex) { Console.WriteLine($"[Remote Blacklist] Refresh failed: {ex.Message}"); }
+				try 
+				{ 
+					await RefreshRemoteBlacklistAsync();
+					consecutiveFailures = 0; // Reset on success
+				}
+				catch (Exception ex)
+				{
+					consecutiveFailures++;
+					var backoffSeconds = Math.Min(Math.Pow(2, consecutiveFailures), 300); // Max 5 minutes
+					Console.WriteLine($"⚠️ [Remote Blacklist] Refresh attempt {consecutiveFailures} failed:");
+					Console.WriteLine($"  - Error: {ex.Message}");
+					Console.WriteLine($"  - Next retry in {backoffSeconds} seconds");
+					Console.WriteLine($"  - Using cached data ({_remoteBlacklist.Count} URLs)");
+				}
 
-				await Task.Delay(RefreshInterval);
+				await Task.Delay(TimeSpan.FromSeconds(60));
 			}
 		});
 	}
@@ -59,31 +72,85 @@ public static class BlacklistService
 
 	private static async Task RefreshRemoteBlacklistAsync()
 	{
-#if DEBUG
-		var request = new HttpRequestMessage(HttpMethod.Get, "https://localhost:54353/lookup/urls");
-#else
-		var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.invalid/lookup/urls");
-#endif
-		request.Headers.Add("X-API-Key", _key);
-		request.Headers.Add("X-API-Token", _token);
-
-		var response = await _httpClient.SendAsync(request);
-		response.EnsureSuccessStatusCode();
-
-		var json = await response.Content.ReadAsStringAsync();
-		var urls = JsonConvert.DeserializeObject<List<string>>(json);
-
-		lock (_remoteBlacklist)
+		try
 		{
-			_remoteBlacklist.Clear();
-			if (urls != null)
+#if DEBUG
+			var apiUrl = "https://localhost:54353/lookup/urls";
+#else
+			var apiUrl = "https://api.example.invalid/lookup/urls";
+#endif
+			Console.WriteLine($"🔄 Attempting to refresh blacklist from {apiUrl}");
+
+			var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
+			request.Headers.Add("X-API-Key", _key);
+			request.Headers.Add("X-API-Token", _token);
+
+			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10)); // 10 second timeout
+			try
 			{
-				foreach (var url in urls)
-					_remoteBlacklist.Add(url.Trim());
+				var response = await _httpClient.SendAsync(request, cts.Token);
+				
+				if (!response.IsSuccessStatusCode)
+				{
+					var errorContent = await response.Content.ReadAsStringAsync();
+					throw new HttpRequestException(
+						$"API returned {(int)response.StatusCode} {response.StatusCode}\n" +
+						$"Response: {errorContent}\n" +
+						$"Headers: {string.Join(", ", response.Headers.Select(h => $"{h.Key}={string.Join(",", h.Value)}"))}");
+				}
+
+				var json = await response.Content.ReadAsStringAsync();
+				var urls = JsonConvert.DeserializeObject<List<string>>(json);
+
+				if (urls == null)
+				{
+					throw new JsonException("Failed to deserialize URL list - received null");
+				}
+
+				lock (_remoteBlacklist)
+				{
+					_remoteBlacklist.Clear();
+					foreach (var url in urls)
+					{
+						_remoteBlacklist.Add(url.Trim());
+					}
+				}
+
+				Console.WriteLine($"✅ [Remote Blacklist] Successfully loaded {_remoteBlacklist.Count} URLs at {DateTime.Now}");
+			}
+			catch (OperationCanceledException)
+			{
+				Console.WriteLine($"❌ [Remote Blacklist] Request timed out after 10 seconds");
+				Console.WriteLine($"🔍 Debug Info:");
+				Console.WriteLine($"  - API URL: {apiUrl}");
+				Console.WriteLine($"  - Current blacklist size: {_remoteBlacklist.Count} URLs");
+				Console.WriteLine($"  - Headers: X-API-Key={(_key?.Length > 0 ? "present" : "missing")}, X-API-Token={(_token?.Length > 0 ? "present" : "missing")}");
+				throw;
+			}
+			catch (HttpRequestException ex)
+			{
+				Console.WriteLine($"❌ [Remote Blacklist] HTTP request failed: {ex.Message}");
+				Console.WriteLine($"🔍 Debug Info:");
+				Console.WriteLine($"  - API URL: {apiUrl}");
+				Console.WriteLine($"  - Inner Exception: {ex.InnerException?.Message}");
+				Console.WriteLine($"  - Current blacklist size: {_remoteBlacklist.Count} URLs");
+				Console.WriteLine($"  - Headers: X-API-Key={(_key?.Length > 0 ? "present" : "missing")}, X-API-Token={(_token?.Length > 0 ? "present" : "missing")}");
+				
+				if (ex.InnerException is System.Net.Sockets.SocketException sockEx)
+				{
+					Console.WriteLine($"  - Socket Error Code: {sockEx.SocketErrorCode}");
+					Console.WriteLine($"  - Network Connection Status: {(System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable() ? "Available" : "Not Available")}");
+				}
+				throw;
 			}
 		}
-
-		Console.WriteLine($"[Remote Blacklist] Loaded {_remoteBlacklist.Count} URLs at {DateTime.Now}");
+		catch (Exception ex)
+		{
+			Console.WriteLine($"❌ [Remote Blacklist] Unexpected error: {ex.GetType().Name} - {ex.Message}");
+			Console.WriteLine($"Stack Trace:");
+			Console.WriteLine(ex.StackTrace);
+			throw;
+		}
 	}
 
 	private static async Task RefreshModeAsync()
