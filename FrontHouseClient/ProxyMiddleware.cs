@@ -1,5 +1,7 @@
 ﻿using System.Net;
 using StackExchange.Redis;
+using System.Net.WebSockets;
+using System.Security.Authentication;
 
 public class ProxyMiddleware
 {
@@ -18,6 +20,13 @@ public class ProxyMiddleware
 		{
 			context.Response.StatusCode = 502;
 			await context.Response.WriteAsync("No matching route");
+			return;
+		}
+
+		// Check if this is a WebSocket request
+		if (context.WebSockets.IsWebSocketRequest)
+		{
+			await HandleWebSocketRequest(context, route);
 			return;
 		}
 
@@ -60,7 +69,7 @@ public class ProxyMiddleware
 		}
 
 		var targetUrl = route.SelectTarget(context);
-		var targetUri = new Uri($"{targetUrl}{context.Request.Path}{context.Request.QueryString}");
+		var targetUri = new Uri(targetUrl);
 
 		if (route.StickySession?.Enabled == true &&
 			route.StickySession.Strategy == "Cookie" &&
@@ -162,6 +171,178 @@ public class ProxyMiddleware
 		bool responseSuccess = responseMessage.IsSuccessStatusCode;
 		await BlacklistService.UpdateLocalListsAsync(path, responseSuccess);
 		await TrackIpAsync(ip, blocked: !responseSuccess);
+	}
+
+	private async Task HandleWebSocketRequest(HttpContext context, ProxyRoute route)
+	{
+		var targetUrl = route.SelectTarget(context);
+		if (targetUrl.StartsWith("http://"))
+			targetUrl = targetUrl.Replace("http://", "ws://");
+		else if (targetUrl.StartsWith("https://"))
+			targetUrl = targetUrl.Replace("https://", "wss://");
+
+		Console.WriteLine($"🔌 WebSocket connection request:");
+		Console.WriteLine($"  From: {context.Request.Path}{context.Request.QueryString}");
+		Console.WriteLine($"  To: {targetUrl}");
+		Console.WriteLine($"  PreserveRequestPath: {route.PreserveRequestPath}");
+		Console.WriteLine($"  PreserveQueryString: {route.PreserveQueryString}");
+
+		// Log headers for debugging
+		foreach (var header in context.Request.Headers)
+		{
+			Console.WriteLine($"    {header.Key}: {header.Value}");
+		}
+
+		var clientWebSocket = new ClientWebSocket();
+		
+		// Copy headers that are safe to forward
+		foreach (var header in context.Request.Headers)
+		{
+			try
+			{
+				if (!header.Key.StartsWith("Sec-WebSocket") && 
+					header.Key != "Connection" &&              
+					header.Key != "Upgrade" &&                
+					header.Key != "Host")                     
+				{
+					Console.WriteLine($"  ✓ Set header: {header.Key}");
+					clientWebSocket.Options.SetRequestHeader(header.Key, header.Value);
+				}
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"  ⚠️ Could not set header {header.Key}: {ex.Message}");
+			}
+		}
+
+		// Add forwarding headers
+		clientWebSocket.Options.SetRequestHeader("X-Forwarded-For", context.Connection.RemoteIpAddress?.ToString());
+		clientWebSocket.Options.SetRequestHeader("X-Forwarded-Proto", context.Request.Scheme);
+		clientWebSocket.Options.SetRequestHeader("X-Real-IP", context.Connection.RemoteIpAddress?.ToString());
+
+		// Configure WebSocket options
+		clientWebSocket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
+		
+		// Configure TLS
+		ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
+		ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, errors) => true;
+
+		try
+		{
+			Console.WriteLine($"🤝 Attempting WebSocket connection to {targetUrl}...");
+			Console.WriteLine($"  Using TLS 1.2/1.3 with custom certificate validation");
+			
+			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+			await clientWebSocket.ConnectAsync(new Uri(targetUrl), cts.Token);
+
+			Console.WriteLine($"✅ WebSocket connection established");
+
+			var serverWebSocket = await context.WebSockets.AcceptWebSocketAsync(
+				clientWebSocket.SubProtocol
+			);
+
+			await Task.WhenAll(
+				PumpWebSocket(clientWebSocket, serverWebSocket, context.RequestAborted),
+				PumpWebSocket(serverWebSocket, clientWebSocket, context.RequestAborted)
+			);
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"❌ Failed to connect to upstream WebSocket: {ex.Message}");
+			Console.WriteLine($"Stack trace: {ex.StackTrace}");
+			
+			if (ex.InnerException != null)
+			{
+				Console.WriteLine($"Inner exception: {ex.InnerException.Message}");
+				Console.WriteLine($"Inner stack trace: {ex.InnerException.StackTrace}");
+
+				if (ex.InnerException.InnerException != null)
+				{
+					Console.WriteLine($"Inner inner exception: {ex.InnerException.InnerException.Message}");
+					Console.WriteLine($"Inner inner stack trace: {ex.InnerException.InnerException.StackTrace}");
+				}
+			}
+
+			try
+			{
+				if (context.WebSockets.IsWebSocketRequest)
+				{
+					var serverWebSocket = await context.WebSockets.AcceptWebSocketAsync();
+					await serverWebSocket.CloseAsync(
+						WebSocketCloseStatus.InternalServerError,
+						$"Failed to connect to upstream: {ex.Message}",
+						CancellationToken.None
+					);
+				}
+				else
+				{
+					context.Response.StatusCode = 502;
+					await context.Response.WriteAsync($"WebSocket connection failed: {ex.Message}");
+				}
+			}
+			catch
+			{
+				// If we can't send a response, there's not much we can do
+			}
+		}
+	}
+
+	private async Task PumpWebSocket(WebSocket source, WebSocket destination, CancellationToken cancellationToken)
+	{
+		var buffer = new byte[16 * 1024];
+		try
+		{
+			while (true)
+			{
+				WebSocketReceiveResult result;
+				try
+				{
+					result = await source.ReceiveAsync(new ArraySegment<byte>(buffer), cancellationToken);
+				}
+				catch (WebSocketException ex) when (ex.WebSocketErrorCode == WebSocketError.ConnectionClosedPrematurely)
+				{
+					await CloseWebSocketAsync(destination, WebSocketCloseStatus.EndpointUnavailable, "Remote endpoint closed connection");
+					return;
+				}
+
+				if (result.MessageType == WebSocketMessageType.Close)
+				{
+					await CloseWebSocketAsync(destination, result.CloseStatus ?? WebSocketCloseStatus.NormalClosure, result.CloseStatusDescription ?? "Connection closed");
+					return;
+				}
+
+				await destination.SendAsync(new ArraySegment<byte>(buffer, 0, result.Count), result.MessageType, result.EndOfMessage, cancellationToken);
+			}
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"❌ WebSocket Error: {ex.Message}");
+			Console.WriteLine($"Stack trace: {ex.StackTrace}");
+			try
+			{
+				await CloseWebSocketAsync(source, WebSocketCloseStatus.InternalServerError, "Internal error occurred");
+				await CloseWebSocketAsync(destination, WebSocketCloseStatus.InternalServerError, "Internal error occurred");
+			}
+			catch
+			{
+				// Best effort cleanup
+			}
+		}
+	}
+
+	private async Task CloseWebSocketAsync(WebSocket webSocket, WebSocketCloseStatus status, string description)
+	{
+		try
+		{
+			if (webSocket.State == WebSocketState.Open)
+			{
+				await webSocket.CloseAsync(status, description, CancellationToken.None);
+			}
+		}
+		catch
+		{
+			// Best effort cleanup
+		}
 	}
 
 	private static async Task TrackIpAsync(string ip, bool blocked)
