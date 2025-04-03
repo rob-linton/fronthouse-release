@@ -62,7 +62,7 @@ public static class BlacklistService
 #if DEBUG
 		var request = new HttpRequestMessage(HttpMethod.Get, "https://localhost:54353/lookup/urls");
 #else
-		var request = new HttpRequestMessage(HttpMethod.Get, "https://fronthouse.example.invalid/api/lookup/urls");
+		var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.invalid/lookup/urls");
 #endif
 		request.Headers.Add("X-API-Key", _key);
 		request.Headers.Add("X-API-Token", _token);

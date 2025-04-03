@@ -42,9 +42,9 @@ sudo certbot --nginx -d www1.freepints.org
 # restart nginx
 sudo systemctl reload nginx
 
-
+----------------------------------------------------
 # installing the client
------------------------
+----------------------------------------------------
 
 # install redis on the management server
 ----------------------------------------
@@ -62,6 +62,9 @@ vi /etc/redis/redis.conf
 
 # set a password in the requirepass line
 requirepass REPLACE_WITH_LOCAL_REDIS_PASSWORD
+
+# restart redis
+systemctl restart redis
 
 # install the client
 --------------------
@@ -85,9 +88,43 @@ docker pull registry.invalid/example/fronthouse-client
 # copy in the certs required
 
 # run the client in debug mode
-docker run -it --name fronthouse-client -p 80:80 -p 443:443 -v ${pwd}/.env:/app/.env -v ${pwd}/config.json:/app/config.json -v ${pwd}/certs:/app/certs fronthouse-client
+docker container rm fronthouse-client
+docker run -it --name fronthouse-client -p 80:80 -p 443:443 -v /root/.env:/app/.env -v /root/config.json:/app/config.json -v /root/certs:/app/certs registry.invalid/example/fronthouse-client
 
+-----------------------------------------------------
+# installing the API & processor
+-----------------------------------------------------
 
+The api can share the .env file with fronthouse-processor
+
+# pull down docker images
+docker pull registry.invalid/example/fronthouse-api
+docker pull registry.invalid/example/fronthouse-processor
+
+# create the env file for the processor
+
+# run the containers
+docker run -d --rm --env-file .env registry.invalid/example/fronthouse-processor
+docker run -d --rm -p 5000:5000 --env-file .env registry.invalid/example/fronthouse-api
+
+# install nginx and certbot
+sudo apt install nginx certbot python3-certbot-nginx
+
+# create A record pointing to this server so certbot can authentiacte the domain
+
+sudo certbot --nginx -d www1.freepints.org
+(make sure this server has its public IP pointing to this domain first and that HTTP & HTTPS are open)
+
+# replace the location section in /etc/nginx/sites-available/default with the following
+    
+    location / {
+        proxy_pass http://localhost:5000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+# restart nginx
+sudo systemctl reload nginx
 
 
 
