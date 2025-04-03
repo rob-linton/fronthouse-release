@@ -31,6 +31,7 @@ RUN rm -f FrontHouseApi.dbg
 RUN chmod +x FrontHouseApi
 
 EXPOSE 5000
+ENV ASPNETCORE_URLS=http://0.0.0.0:5000
 
 ENTRYPOINT ["./FrontHouseApi"]
 
