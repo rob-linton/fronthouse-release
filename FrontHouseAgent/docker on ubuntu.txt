@@ -112,7 +112,7 @@ sudo apt install nginx certbot python3-certbot-nginx
 
 # create A record pointing to this server so certbot can authentiacte the domain
 
-sudo certbot --nginx -d www1.freepints.org
+sudo certbot --nginx -d api.example.invalid
 (make sure this server has its public IP pointing to this domain first and that HTTP & HTTPS are open)
 
 # replace the location section in /etc/nginx/sites-available/default with the following

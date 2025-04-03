@@ -262,4 +262,48 @@ app.MapGet("/lookup/urls", async (HttpContext context) =>
 	await context.Response.WriteAsync(json);
 });
 
+app.MapGet("/ping", async (HttpContext context) =>
+{
+	var response = new
+	{
+		message = "pong",
+		redis = "FAIL"  // Default to FAIL
+	};
+
+	try
+	{
+		var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+		IDatabase db;
+		
+		try
+		{
+			db = redis.GetDatabase();
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"Failed to get Redis database: {ex.Message}");
+			context.Response.ContentType = "application/json";
+			await context.Response.WriteAsync(JsonConvert.SerializeObject(response));
+			return;
+		}
+
+		try
+		{
+			await db.PingAsync();
+			response = new { message = "pong", redis = "OK" };
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"Failed to ping Redis: {ex.Message}");
+		}
+	}
+	catch (Exception ex)
+	{
+		Console.WriteLine($"Failed to get Redis multiplexer: {ex.Message}");
+	}
+
+	context.Response.ContentType = "application/json";
+	await context.Response.WriteAsync(JsonConvert.SerializeObject(response));
+});
+
 app.Run();
