@@ -149,7 +149,7 @@ public class ProxyMiddleware
 		{
 			context.Response.StatusCode = 502;
 			await context.Response.WriteAsync($"Upstream error: {lastEx?.Message}");
-			await BlacklistService.UpdateLocalListsAsync(path, isSuccess: false);
+			// Don't blacklist on connection errors (5xx)
 			await TrackIpAsync(ip, blocked: true);
 			return;
 		}
@@ -180,9 +180,14 @@ public class ProxyMiddleware
 
 		await responseMessage.Content.CopyToAsync(context.Response.Body);
 
-		bool responseSuccess = responseMessage.IsSuccessStatusCode;
-		await BlacklistService.UpdateLocalListsAsync(path, responseSuccess);
-		await TrackIpAsync(ip, blocked: !responseSuccess);
+		// Only blacklist 4xx responses, whitelist 2xx and 3xx, ignore 5xx
+		var statusCode = (int)responseMessage.StatusCode;
+		if (statusCode < 500)  // Only process 2xx, 3xx, and 4xx
+		{
+			bool responseSuccess = statusCode < 400;  // 2xx and 3xx are success
+			await BlacklistService.UpdateLocalListsAsync(path, responseSuccess);
+			await TrackIpAsync(ip, blocked: !responseSuccess);
+		}
 	}
 
 	private bool IsRestrictedHeader(string headerName)

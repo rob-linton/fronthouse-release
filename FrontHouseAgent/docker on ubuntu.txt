@@ -37,11 +37,34 @@ sudo certbot --nginx -d www1.freepints.org
         server localhost:5000 max_fails=1 fail_timeout=10s;
     }
 
-    location / {
-        proxy_pass http://backend;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_next_upstream error timeout http_502 http_503 http_504;
+    server {
+        listen 443 ssl;
+        listen [::]:443 ssl ipv6only=on;
+        server_name api.example.invalid;
+
+        ssl_certificate /etc/letsencrypt/live/api.example.invalid/fullchain.pem;
+        ssl_certificate_key /etc/letsencrypt/live/api.example.invalid/privkey.pem;
+        include /etc/letsencrypt/options-ssl-nginx.conf;
+        ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+        location / {
+            proxy_pass http://backend;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_next_upstream error timeout http_502 http_503 http_504;
+        }
+    }
+
+    server {
+        listen 80;
+        listen [::]:80;
+        server_name api.example.invalid;
+
+        if ($host = api.example.invalid) {
+            return 301 https://$host$request_uri;
+        }
+
+        return 404;
     }
 
 # restart nginx
