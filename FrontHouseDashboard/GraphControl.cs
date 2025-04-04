@@ -33,6 +33,8 @@ namespace RedisGraphViewer
 			set { _prefix = value; Invalidate(); }
 		}
 
+		public DateTime LastRefreshTime => _lastRefreshTime;
+
 		public GraphControl()
 		{
 			DoubleBuffered = true;
@@ -173,29 +175,37 @@ namespace RedisGraphViewer
 		}
 		private void DrawTitle(Graphics g)
 		{
-			var lines = new List<string>
+			var titleLines = new List<string>
 			{
 				$"Prefix: {Prefix}",
-				$"Active: {_activePointsNew.Count}",
-				$"Last Refresh: {(DateTime.UtcNow - _lastRefreshTime).TotalSeconds:F1}s ago"
+				$"Active Points: {_activePoints.Count}",
+				$"Last Refresh: {LastRefreshTime:HH:mm:ss}"
 			};
 
-			using var titleFont = new Font(Font.FontFamily, 10, FontStyle.Bold);
+			using var titleFont = new Font(Font.FontFamily, 10);
 			using var titleBrush = new SolidBrush(Color.White);
-			float titleY = Padding;
-			foreach (var line in lines)
+			
+			float y = Padding + MaxPointRadius;  // Start inside padding area
+			float x = Padding + MaxPointRadius;  // Start inside padding area
+			float lineHeight = titleFont.GetHeight() + 4;
+
+			foreach (var line in titleLines)
 			{
-				var size = g.MeasureString(line, titleFont);
-				g.DrawString(line, titleFont, titleBrush, new PointF(Padding + 20, titleY + 20));
-				titleY += size.Height + 2;
+				g.DrawString(line, titleFont, titleBrush, x, y);
+				y += lineHeight;
 			}
 
-			Rectangle closeRect = new Rectangle(Width - Padding - 20, Padding, 20, 20);
-			using var closeFont = new Font(Font.FontFamily, 10, FontStyle.Bold);
-			using var closeBrush = new SolidBrush(Color.White);
-			using var borderPen = new Pen(Color.Gray);
-			//g.DrawRectangle(borderPen, closeRect);
-			g.DrawString("[ ]", closeFont, closeBrush, closeRect.Left + 3, closeRect.Top + 1);
+			// Draw close button
+			var closeButtonRect = new Rectangle(Width - Padding - MaxPointRadius - 20, Padding + MaxPointRadius, 20, 20);
+			using var closeBrush = new SolidBrush(Color.FromArgb(128, Color.Red));
+			g.FillRectangle(closeBrush, closeButtonRect);
+			using var closePen = new Pen(Color.White, 2);
+			g.DrawLine(closePen,
+				closeButtonRect.X + 5, closeButtonRect.Y + 5,
+				closeButtonRect.X + 15, closeButtonRect.Y + 15);
+			g.DrawLine(closePen,
+				closeButtonRect.X + 15, closeButtonRect.Y + 5,
+				closeButtonRect.X + 5, closeButtonRect.Y + 15);
 		}
 
 		private void DrawGrid(Graphics g, int minuteRange, int credibilityRange, float cellWidth, float cellHeight, 
@@ -332,7 +342,12 @@ namespace RedisGraphViewer
 
 		private void GraphControl_MouseClick(object? sender, MouseEventArgs e)
 		{
-			Rectangle closeRect = new Rectangle(Width - Padding - 20, Padding, 20, 20);
+			// Use the same position calculation as in DrawTitle
+			Rectangle closeRect = new Rectangle(
+				Width - Padding - MaxPointRadius - 20, 
+				Padding + MaxPointRadius, 
+				20, 20);
+
 			if (closeRect.Contains(e.Location))
 			{
 				var activeForm = MainForm.ActiveForm;
