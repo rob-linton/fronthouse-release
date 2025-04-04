@@ -39,7 +39,7 @@
 
 - ✅ Global per-IP rate limit (e.g. 100 req/min)
 - ✅ Per-IP independent rate limit (separate from routing)
-- ✅ Per-route rate limit per IP (e.g. `/admin` can be 10/min)
+- ✅ Global per-route rate limit (shared across all IPs)
 - ✅ Configurable via `.env` and `config.json`
 - ✅ Efficient fixed-window algorithm using Redis keys
 - ✅ Bucket expiration to prevent memory bloat
@@ -55,9 +55,12 @@
 - 🧬 **Sticky sessions** via:
   - IP Hash
   - Cookie strategy with custom name
-- 🔄 **Circuit breaker** per route:
-  - Open after N failures
+- 🔄 **Smart circuit breaker** per route:
+  - Opens after N failures within time window
   - Auto-close after configured timeout
+  - Resets on any successful request
+  - Ignores client errors (4xx)
+  - Only counts server errors (5xx)
 - 🔁 **Retry policy** with configurable delay and attempt count
 - 🛠️ **URL Path Handling**:
   - `PreserveRequestPath`: Keep original request path when forwarding (default: false)
@@ -183,8 +186,10 @@ This file contains **route-specific configuration**. All sensitive settings are 
   "Routes": [
     {
       "PathRegex": "^/api",
-      "RateLimitPerMinute": 30,
+      "RateLimitPerMinute": 30,          // Global limit for this route across all IPs
       "LoadBalancing": "WeightedRoundRobin",
+      "PreserveRequestPath": false,
+      "PreserveQueryString": true,
       "StickySession": {
         "Enabled": true,
         "Strategy": "Cookie",
@@ -195,8 +200,9 @@ This file contains **route-specific configuration**. All sensitive settings are 
         "RetryDelayMs": 200
       },
       "CircuitBreaker": {
-        "FailureThreshold": 5,
-        "OpenPeriodSeconds": 30
+        "FailureThreshold": 10,           // Increased threshold for stability
+        "OpenPeriodSeconds": 30,          // How long circuit stays open
+        "FailureWindowSeconds": 60        // Time window for counting failures
       },
       "ClientCertificate": {
         "CertPath": "certs/client.pfx",
@@ -221,6 +227,30 @@ This file contains **route-specific configuration**. All sensitive settings are 
   ]
 }
 ```
+
+### 🔄 Circuit Breaker Behavior
+
+The circuit breaker now features smarter failure detection:
+
+1. **Failure Counting**:
+   - Only counts failures within a configurable time window
+   - Resets count if failures are too far apart
+   - Ignores client errors (4xx responses)
+   - Only considers server errors (5xx) and connection failures
+
+2. **Success Handling**:
+   - Any successful request resets the failure count
+   - Helps prevent unnecessary circuit opening
+
+3. **Configuration**:
+   - `FailureThreshold`: Number of failures needed to open (default: 10)
+   - `OpenPeriodSeconds`: How long circuit stays open (default: 30)
+   - `FailureWindowSeconds`: Time window for counting failures (default: 60)
+
+4. **Recovery**:
+   - Circuit closes automatically after `OpenPeriodSeconds`
+   - Successful requests keep circuit closed
+   - Gradual recovery with retry policy
 
 ---
 

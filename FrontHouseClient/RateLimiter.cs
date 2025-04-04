@@ -38,20 +38,20 @@ public static class RateLimiter
 			return true;
 		}
 
-		// 🔁 Per-route/IP rate limiting
+		// 🔁 Global per-route rate limiting (across all IPs)
 		var routeLimit = ProxyConfig.Current?.Routes
 			.FirstOrDefault(r => r.CompiledRegex.IsMatch(path))
 			?.RateLimitPerMinute;
 
 		if (routeLimit.HasValue)
 		{
-			var routeKey = $"{Prefix}{RatelimitPrefix}{ip}:{path}:{minuteWindow}";
+			var routeKey = $"{Prefix}{RatelimitPrefix}route:{path}:{minuteWindow}";  // Removed IP from key
 			var routeCount = await db.StringIncrementAsync(routeKey);
 			await db.KeyExpireAsync(routeKey, TimeSpan.FromMinutes(2));
 
 			if (routeCount > routeLimit.Value)
 			{
-				Console.WriteLine($"*** => [RateLimit] {ip} exceeded route limit {path} ({routeCount}/{routeLimit})");
+				Console.WriteLine($"*** => [RateLimit] Global route limit exceeded for {path} ({routeCount}/{routeLimit})");
 				return true;
 			}
 		}

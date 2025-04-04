@@ -30,6 +30,7 @@ public class ProxyRoute
 	[JsonIgnore] private readonly object _lbLock = new();
 	[JsonIgnore] public int FailureCount = 0;
 	[JsonIgnore] public DateTime? CircuitOpenedAt = null;
+	[JsonIgnore] public DateTime? LastFailureAt = null;
 
 	public string SelectTarget(HttpContext context)
 	{
@@ -101,5 +102,37 @@ public class ProxyRoute
 			var i = Interlocked.Increment(ref _rrIndex);
 			return flatList[i % flatList.Count].Url;
 		}
+	}
+
+	public void RecordFailure()
+	{
+		var now = DateTime.UtcNow;
+		
+		// If this is the first failure or if we're within the failure window
+		if (LastFailureAt == null || 
+			(now - LastFailureAt.Value).TotalSeconds <= CircuitBreaker?.FailureWindowSeconds)
+		{
+			FailureCount++;
+		}
+		else
+		{
+			// Reset count if outside window
+			FailureCount = 1;
+		}
+
+		LastFailureAt = now;
+
+		// Check if we should open the circuit
+		if (FailureCount >= (CircuitBreaker?.FailureThreshold ?? int.MaxValue))
+		{
+			CircuitOpenedAt = now;
+		}
+	}
+
+	public void RecordSuccess()
+	{
+		// Reset failure tracking on any success
+		FailureCount = 0;
+		LastFailureAt = null;
 	}
 }

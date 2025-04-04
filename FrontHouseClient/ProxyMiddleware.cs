@@ -128,17 +128,15 @@ public class ProxyMiddleware
 			try
 			{
 				responseMessage = await httpClient.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead);
-				route.FailureCount = 0;
+				
+				// Record success and reset failure tracking
+				route.RecordSuccess();
 				break;
 			}
 			catch (Exception ex)
 			{
 				lastEx = ex;
-				route.FailureCount++;
-				if (route.FailureCount >= (route.CircuitBreaker?.FailureThreshold ?? int.MaxValue))
-				{
-					route.CircuitOpenedAt = DateTime.UtcNow;
-				}
+				route.RecordFailure();  // Use new failure tracking
 
 				if (attempt < (route.RetryPolicy?.MaxRetries ?? 0))
 					await Task.Delay(route.RetryPolicy?.RetryDelayMs ?? 0);
@@ -149,10 +147,20 @@ public class ProxyMiddleware
 		{
 			context.Response.StatusCode = 502;
 			await context.Response.WriteAsync($"Upstream error: {lastEx?.Message}");
-			// Don't blacklist on connection errors (5xx)
-			await TrackIpAsync(ip, blocked: true);
 			return;
 		}
+
+		// If the response was successful, record it as a success
+		if (responseMessage.IsSuccessStatusCode)
+		{
+			route.RecordSuccess();
+		}
+		else if (responseMessage.StatusCode >= HttpStatusCode.InternalServerError)
+		{
+			// Record failure for 5xx errors
+			route.RecordFailure();
+		}
+		// Don't count 4xx errors as circuit breaker failures since they're client errors
 
 		context.Response.StatusCode = (int)responseMessage.StatusCode;
 		foreach (var header in responseMessage.Headers)
