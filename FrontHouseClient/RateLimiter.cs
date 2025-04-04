@@ -38,7 +38,7 @@ public static class RateLimiter
 			}
 		}
 
-		// �� Per-IP independent limit
+		// 👤 Per-IP independent limit
 		var ipKey = $"{Prefix}{RatelimitPrefix}ip:{ip}:{minuteWindow}";
 		var ipCount = await db.StringIncrementAsync(ipKey);
 		await db.KeyExpireAsync(ipKey, TimeSpan.FromMinutes(2));
@@ -63,10 +63,13 @@ public static class RateLimiter
 			.FirstOrDefault(r => r.CompiledRegex.IsMatch(path))
 			?.RateLimitPerMinute;
 
+		string? routeKey = null;
+		long routeCount = 0;
+
 		if (routeLimit.HasValue)
 		{
-			var routeKey = $"{Prefix}{RatelimitPrefix}route:{path}:{minuteWindow}";
-			var routeCount = await db.StringIncrementAsync(routeKey);
+			routeKey = $"{Prefix}{RatelimitPrefix}route:{path}:{minuteWindow}";
+			routeCount = await db.StringIncrementAsync(routeKey);
 			await db.KeyExpireAsync(routeKey, TimeSpan.FromMinutes(2));
 
 			if (routeCount > routeLimit.Value)
@@ -94,13 +97,13 @@ public static class RateLimiter
 			["path"] = path,
 			["global_count"] = globalCount.ToString(),
 			["ip_count"] = ipCount.ToString(),
-			["route_count"] = routeLimit.HasValue ? (await db.StringGetAsync(routeKey)).ToString() : "0",
+			["route_count"] = routeCount.ToString(),
 			["timestamp"] = now.ToString("yyyy-MM-dd HH:mm:ss")
 		};
 		
 		await db.HashSetAsync(statsKey, stats.Select(kvp => new HashEntry(kvp.Key, kvp.Value)).ToArray());
 		await db.KeyExpireAsync(statsKey, TimeSpan.FromDays(7));  // Keep stats for 7 days
 
-		return !isTrainingMode && !IsEnabled ? false : false;  // Never block in training mode
+		return !isTrainingMode && IsEnabled;  // Block only if not in training mode and rate limiting is enabled
 	}
 }

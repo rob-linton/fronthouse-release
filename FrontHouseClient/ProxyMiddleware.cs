@@ -105,21 +105,51 @@ public class ProxyMiddleware
 		}
 
 		using var httpClient = new HttpClient(handler);
+		
+		// Read the body stream into a memory stream so we can reuse it
+		var bodyStream = new MemoryStream();
+		if (context.Request.Body != null)
+		{
+			await context.Request.Body.CopyToAsync(bodyStream);
+			bodyStream.Position = 0;  // Reset position for reading
+		}
+
 		var requestMessage = new HttpRequestMessage
 		{
 			Method = new HttpMethod(context.Request.Method),
 			RequestUri = targetUri,
-			Content = new StreamContent(context.Request.Body)
+			Content = new StreamContent(bodyStream)
 		};
+
+		// Copy content-type and other content headers
+		if (context.Request.ContentType != null)
+		{
+			requestMessage.Content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(context.Request.ContentType);
+		}
+
+		// Copy content length if present
+		if (context.Request.ContentLength.HasValue)
+		{
+			requestMessage.Content.Headers.ContentLength = context.Request.ContentLength.Value;
+		}
+
+		// Copy other content headers
+		foreach (var header in context.Request.Headers)
+		{
+			if (header.Key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) &&
+				header.Key != "Content-Length" &&  // We handled this above
+				header.Key != "Content-Type")      // We handled this above
+			{
+				requestMessage.Content.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+			}
+			else
+			{
+				requestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+			}
+		}
 
 		// Get the client's IP address
 		var clientIp = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
-
-		// Copy existing headers first
-		foreach (var header in context.Request.Headers)
-		{
-			requestMessage.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
-		}
 
 		// Append X-Real-IP header
 		if (requestMessage.Headers.Contains("X-Real-IP"))

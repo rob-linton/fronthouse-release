@@ -1,5 +1,5 @@
 public static class VersionInfo
 {
-    public static string Version { get; } = "1.0.25";
-    public static string BuildDate { get; } = "2025-04-04 16:28:47 AEST";
+    public static string Version { get; } = "1.0.26";
+    public static string BuildDate { get; } = "2025-04-04 16:31:42 AEST";
 }
