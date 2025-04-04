@@ -249,7 +249,9 @@ namespace RedisGraphViewer
 				string label = $"{totalMin}m";
 				var size = g.MeasureString(label, axisFont);
 				float xPos = startX + (x * cellWidth) + cellWidth / 2;
-				g.DrawString(label, axisFont, axisBrush, xPos - size.Width / 2, Height - Padding - size.Height);
+				g.DrawString(label, axisFont, axisBrush, 
+					xPos - size.Width / 2, 
+					Height - (Padding + MaxPointRadius) - size.Height);  // Adjust Y position for padding
 			}
 
 			// Draw credibility labels
@@ -257,7 +259,9 @@ namespace RedisGraphViewer
 			{
 				string label = (100 - yLabel).ToString();
 				var size = g.MeasureString(label, axisFont);
-				g.DrawString(label, axisFont, axisBrush, Padding, startY + yLabel * cellHeight - size.Height / 2);
+				g.DrawString(label, axisFont, axisBrush, 
+					Padding + MaxPointRadius - size.Width - 5,  // Adjust X position for padding
+					startY + yLabel * cellHeight - size.Height / 2);
 			}
 		}
 
@@ -303,7 +307,7 @@ namespace RedisGraphViewer
 		}
 		private void DrawVerticalCredibilityLegend(Graphics g)
 		{
-			int legendHeight = Height - Padding * 2 - 10;
+			int legendHeight = Height - (Padding + MaxPointRadius) * 2;  // Adjust for padding
 			int sectionRed = (int)(legendHeight * 0.2);
 			int sectionOrange = (int)(legendHeight * 0.3);
 			int sectionGreen = legendHeight - sectionRed - sectionOrange;
@@ -311,7 +315,7 @@ namespace RedisGraphViewer
 			int x = Width - Padding - 60;
 			int width = 10;
 
-			int yGreen = Padding + 5;
+			int yGreen = Padding + MaxPointRadius;  // Start after padding
 			int yOrange = yGreen + sectionGreen;
 			int yRed = yOrange + sectionOrange;
 
@@ -332,10 +336,11 @@ namespace RedisGraphViewer
 
 			// Divider lines
 			using var dividerPen = new Pen(Color.White);
-			g.DrawLine(dividerPen, 0, yGreen, x+5 + width, yGreen);                       // Top
-			g.DrawLine(dividerPen, 0, yOrange, x+5 + width, yOrange);                   // Between green & orange
-			g.DrawLine(dividerPen, 0, yRed, x+5 + width, yRed);                         // Between orange & red
-			g.DrawLine(dividerPen, 0, yRed + sectionRed, x+5 + width, yRed + sectionRed); // Bottom
+			float lineStartX = Padding + MaxPointRadius;  // Start after padding
+			g.DrawLine(dividerPen, lineStartX, yGreen, x + 5 + width, yGreen);                    // Top
+			g.DrawLine(dividerPen, lineStartX, yOrange, x + 5 + width, yOrange);                  // Between green & orange
+			g.DrawLine(dividerPen, lineStartX, yRed, x + 5 + width, yRed);                        // Between orange & red
+			g.DrawLine(dividerPen, lineStartX, yRed + sectionRed, x + 5 + width, yRed + sectionRed); // Bottom
 		}
 
 		private void DrawLegendLabel(Graphics g, string text, int x, int y, int width, int height)
