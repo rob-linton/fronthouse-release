@@ -240,6 +240,7 @@ namespace RedisGraphViewer
 			float startX, float startY)
 		{
 			using var axisFont = new Font(Font.FontFamily, 8);
+			using var axisTitleFont = new Font(Font.FontFamily, 9, FontStyle.Bold);
 			using var axisBrush = new SolidBrush(Color.White);
 
 			// Draw minute labels
@@ -249,9 +250,8 @@ namespace RedisGraphViewer
 				string label = $"{totalMin}m";
 				var size = g.MeasureString(label, axisFont);
 				float xPos = startX + (x * cellWidth) + cellWidth / 2;
-				g.DrawString(label, axisFont, axisBrush, 
-					xPos - size.Width / 2, 
-					Height - (Padding + MaxPointRadius) - size.Height);  // Adjust Y position for padding
+				float yPos = Height - (Padding + MaxPointRadius) - size.Height;
+				g.DrawString(label, axisFont, axisBrush, xPos - size.Width / 2, yPos);
 			}
 
 			// Draw credibility labels
@@ -259,10 +259,28 @@ namespace RedisGraphViewer
 			{
 				string label = (100 - yLabel).ToString();
 				var size = g.MeasureString(label, axisFont);
-				g.DrawString(label, axisFont, axisBrush, 
-					Padding + MaxPointRadius - size.Width - 5,  // Adjust X position for padding
-					startY + yLabel * cellHeight - size.Height / 2);
+				float xPos = Padding + MaxPointRadius - size.Width - 5;
+				float yPos = startY + yLabel * cellHeight - size.Height / 2;
+				g.DrawString(label, axisFont, axisBrush, xPos, yPos);
 			}
+
+			// Draw X axis title
+			string xTitle = "Connection Age (minutes)";
+			var xTitleSize = g.MeasureString(xTitle, axisTitleFont);
+			g.DrawString(xTitle, axisTitleFont, axisBrush,
+				(Width - RightExtraPadding) / 2 - xTitleSize.Width / 2,  // Centered horizontally
+				Height - (Padding + 10));  // 10px from bottom padding
+
+			// Draw Y axis title
+			var state = g.Save();
+			g.TranslateTransform(Padding, Height / 2);
+			g.RotateTransform(-90);
+			string yTitle = "Connection Credibility (%)";
+			var yTitleSize = g.MeasureString(yTitle, axisTitleFont);
+			g.DrawString(yTitle, axisTitleFont, axisBrush,
+				-yTitleSize.Width / 2,  // Center vertically
+				0);  // At left edge
+			g.Restore(state);
 		}
 
 		private void DrawLegend(Graphics g, int x, int y, int width, int height)
