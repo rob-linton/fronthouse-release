@@ -52,14 +52,28 @@ public class ProxyMiddleware
 			return;
 		}
 
+		// Circuit breaker check
 		if (route.CircuitBreaker != null && route.CircuitOpenedAt.HasValue)
 		{
 			var secondsOpen = (DateTime.UtcNow - route.CircuitOpenedAt.Value).TotalSeconds;
 			if (secondsOpen < route.CircuitBreaker.OpenPeriodSeconds)
 			{
-				context.Response.StatusCode = 503;
-				await context.Response.WriteAsync("Service unavailable (circuit open)");
-				return;
+				if (BlacklistService.IsTrainingMode())
+				{
+					// Track circuit breaker triggers in training mode
+					var db = ProxyConfig.RedisConnection!.GetDatabase();
+					var now = DateTime.UtcNow;
+					var trainingKey = $"{ClientPrefix}training:circuit:violations";
+					var violation = $"{now:yyyy-MM-dd HH:mm}|{context.Request.Path}|{route.CircuitBreaker.OpenPeriodSeconds}s";
+					await db.SetAddAsync(trainingKey, violation);
+					Console.WriteLine($"🔍 [Training] Circuit breaker would have blocked request to {context.Request.Path}");
+				}
+				else
+				{
+					context.Response.StatusCode = 503;
+					await context.Response.WriteAsync("Service unavailable (circuit open)");
+					return;
+				}
 			}
 			else
 			{
