@@ -195,17 +195,21 @@ namespace RedisGraphViewer
 				y += lineHeight;
 			}
 
-			// Draw close button
-			var closeButtonRect = new Rectangle(Width - Padding - MaxPointRadius - 20, Padding + MaxPointRadius, 20, 20);
-			using var closeBrush = new SolidBrush(Color.FromArgb(128, Color.Red));
-			g.FillRectangle(closeBrush, closeButtonRect);
-			using var closePen = new Pen(Color.White, 2);
-			g.DrawLine(closePen,
-				closeButtonRect.X + 5, closeButtonRect.Y + 5,
-				closeButtonRect.X + 15, closeButtonRect.Y + 15);
-			g.DrawLine(closePen,
-				closeButtonRect.X + 15, closeButtonRect.Y + 5,
-				closeButtonRect.X + 5, closeButtonRect.Y + 15);
+			// Draw close button in top right corner with "[ ]" symbol
+			var closeButtonRect = new Rectangle(Width - Padding - 20, Padding, 20, 20);
+			using var buttonPen = new Pen(Color.White, 1);
+			
+			// Draw the outer square brackets
+			g.DrawRectangle(buttonPen, 
+				closeButtonRect.X + 4, 
+				closeButtonRect.Y + 4, 
+				12, 12);
+			
+			// Draw the inner square (smaller)
+			g.DrawRectangle(buttonPen, 
+				closeButtonRect.X + 7, 
+				closeButtonRect.Y + 7, 
+				6, 6);
 		}
 
 		private void DrawGrid(Graphics g, int minuteRange, int credibilityRange, float cellWidth, float cellHeight, 
@@ -342,10 +346,10 @@ namespace RedisGraphViewer
 
 		private void GraphControl_MouseClick(object? sender, MouseEventArgs e)
 		{
-			// Use the same position calculation as in DrawTitle
+			// Match the close button position from DrawTitle
 			Rectangle closeRect = new Rectangle(
-				Width - Padding - MaxPointRadius - 20, 
-				Padding + MaxPointRadius, 
+				Width - Padding - 20, 
+				Padding, 
 				20, 20);
 
 			if (closeRect.Contains(e.Location))
