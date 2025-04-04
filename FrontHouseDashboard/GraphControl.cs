@@ -16,7 +16,7 @@ namespace RedisGraphViewer
 		private readonly CustomToolTip _tooltip = new();
 		private readonly Random _rand = new();
 
-		private const int FadeInSeconds = 10;
+		private const int FadeInSeconds = 5;
 		private const int FadeStartSeconds = 10;
 		private const int TotalLifespanSeconds = 40;
 		private new const int Padding = 10;
@@ -451,7 +451,7 @@ namespace RedisGraphViewer
 			
 			if (credibility >= 80)
 			{
-				return Color.Green;
+				return Color.Red;
 			}
 			else if (credibility >= 50)
 			{
@@ -459,7 +459,7 @@ namespace RedisGraphViewer
 			}
 			else
 			{
-				return Color.Red;
+				return Color.Green;
 			}
 		}
 
