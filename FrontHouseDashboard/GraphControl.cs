@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Drawing.Drawing2D;
 
 namespace RedisGraphViewer
 {
@@ -12,7 +13,7 @@ namespace RedisGraphViewer
 		private readonly List<GraphPoint> _activePoints = new();
 		private readonly List<GraphPoint> _activePointsNew = new();
 		private readonly Dictionary<(int x, int y), GraphPoint> _cellData = new();
-		private readonly ToolTip _tooltip = new();
+		private readonly CustomToolTip _tooltip = new();
 		private readonly Random _rand = new();
 
 		private const int FadeInSeconds = 10;
@@ -404,7 +405,11 @@ namespace RedisGraphViewer
 					var cell = (x: xIndex + dx, y: yIndex + dy);
 					if (_cellData.TryGetValue(cell, out var point))
 					{
-						newTooltipText = $"IP: {point.IpAddress}\nMinutes: {point.TotalMinutes}\nCredibility: {point.Credibility:F1}%\nTotal: {point.Total:F0}\nBlocked: {point.Blocked:F0}";
+						newTooltipText = $"IP: {point.IpAddress}\n" +
+										$"Minutes: {point.TotalMinutes}\n" +
+										$"Credibility: {point.Credibility:F1}%\n" +
+										$"Total: {point.Total:F0}\n" +
+										$"Blocked: {point.Blocked:F0}";
 						break;
 					}
 				}
@@ -454,6 +459,103 @@ namespace RedisGraphViewer
 			float y = (Height - size.Height) / 2;
 			
 			g.DrawString(message, font, brush, x, y);
+		}
+
+		private class CustomToolTip : ToolTip
+		{
+			public CustomToolTip()
+			{
+				this.OwnerDraw = true;
+				this.BackColor = Color.FromArgb(40, 40, 40);
+				this.ForeColor = Color.White;
+				this.Draw += CustomToolTip_Draw;
+				this.Popup += CustomToolTip_Popup;
+			}
+
+			private void CustomToolTip_Popup(object? sender, PopupEventArgs e)
+			{
+				if (e == null) return;
+				e.ToolTipSize = new Size(200, 110);
+			}
+
+			private void CustomToolTip_Draw(object? sender, DrawToolTipEventArgs e)
+			{
+				if (e == null || e.Graphics == null) return;
+
+				// Draw background with rounded corners
+				using (var path = CreateRoundedRectangle(e.Bounds, 6))
+				{
+					using (var brush = new SolidBrush(Color.FromArgb(40, 40, 40)))
+					{
+						e.Graphics.FillPath(brush, path);
+					}
+					using (var pen = new Pen(Color.FromArgb(70, 70, 70)))
+					{
+						e.Graphics.DrawPath(pen, path);
+					}
+				}
+
+				// Split the tooltip text into lines
+				if (string.IsNullOrEmpty(e.ToolTipText)) return;
+				
+				var lines = e.ToolTipText.Split('\n');
+				using var font = new Font("Segoe UI", 9f);
+				using var boldFont = new Font("Segoe UI", 9f, FontStyle.Bold);
+				var padding = 8;
+				var y = e.Bounds.Y + padding;
+
+				foreach (var line in lines)
+				{
+					var parts = line.Split(':');
+					if (parts.Length == 2)
+					{
+						// Draw label
+						e.Graphics.DrawString(
+							parts[0] + ":", 
+							boldFont, 
+							Brushes.LightGray, 
+							e.Bounds.X + padding, 
+							y
+						);
+
+						// Draw value
+						e.Graphics.DrawString(
+							parts[1],
+							font,
+							Brushes.White,
+							e.Bounds.X + 80,
+							y
+						);
+					}
+					y += 20;
+				}
+			}
+
+			private GraphicsPath CreateRoundedRectangle(Rectangle bounds, int radius)
+			{
+				var path = new GraphicsPath();
+				var diameter = radius * 2;
+				var size = new Size(diameter, diameter);
+				var arc = new Rectangle(bounds.Location, size);
+
+				// Top left arc
+				path.AddArc(arc, 180, 90);
+
+				// Top right arc
+				arc.X = bounds.Right - diameter;
+				path.AddArc(arc, 270, 90);
+
+				// Bottom right arc
+				arc.Y = bounds.Bottom - diameter;
+				path.AddArc(arc, 0, 90);
+
+				// Bottom left arc
+				arc.X = bounds.Left;
+				path.AddArc(arc, 90, 90);
+
+				path.CloseFigure();
+				return path;
+			}
 		}
 	}
 }
