@@ -158,7 +158,7 @@ namespace RedisGraphViewer
 				using var path = new System.Drawing.Drawing2D.GraphicsPath();
 				path.AddEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2);
 
-				Color coreColor = GetBlockedColor(point.Total, maxTotal);
+				Color coreColor = GetBlockedColor(point);
 				
 				using var brush = new System.Drawing.Drawing2D.PathGradientBrush(path)
 				{
@@ -435,17 +435,27 @@ namespace RedisGraphViewer
 			}
 		}
 
-		private Color GetBlockedColor(double total, double maxTotal)
+		private Color GetBlockedColor(GraphPoint point)
 		{
-			if (maxTotal <= 0) return Color.Green;
-
-			double ratio = Math.Clamp(total / maxTotal, 0, 1);
-
-			int r = (int)(ratio * 255);       // red increases with total
-			int g = (int)((1 - ratio) * 255); // green decreases with total
-			int b = 0;
-
-			return Color.FromArgb(r, g, b);
+			// Since we use (100 - credibility) for Y position:
+			// Credibility 100% = Good (Green)
+			// Credibility 50-80% = Suspect (Orange)
+			// Credibility 0-50% = Blocked (Red)
+			
+			double credibility = 100.0 - point.Credibility;  // Convert to match the graph's Y scale
+			
+			if (credibility >= 80)
+			{
+				return Color.Green;
+			}
+			else if (credibility >= 50)
+			{
+				return Color.Orange;
+			}
+			else
+			{
+				return Color.Red;
+			}
 		}
 
 		private void DrawEmptyState(Graphics g)
