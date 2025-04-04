@@ -378,14 +378,21 @@ namespace RedisGraphViewer
 			int minuteRange = maxMinute - minMinute + 1;
 			int credibilityRange = 100;
 
-			float usableWidth = Width - Padding * 2 - RightExtraPadding;
-			float usableHeight = Height - Padding * 2;
+			float usableWidth = Width - (Padding * 2) - RightExtraPadding;
+			float usableHeight = Height - (Padding * 2);
 
-			float cellWidth = usableWidth / minuteRange;
-			float cellHeight = usableHeight / credibilityRange;
+			// Adjust starting position to account for padding and max point radius
+			float drawingStartX = Padding + MaxPointRadius;
+			float drawingStartY = Padding + MaxPointRadius;
+			float drawingWidth = usableWidth - (MaxPointRadius * 2);
+			float drawingHeight = usableHeight - (MaxPointRadius * 2);
 
-			int xIndex = (int)((e.X - Padding) / cellWidth);
-			int yIndex = (int)((e.Y - Padding) / cellHeight);
+			float cellWidth = drawingWidth / minuteRange;
+			float cellHeight = drawingHeight / credibilityRange;
+
+			// Adjust mouse position to account for drawing area offset
+			int xIndex = (int)((e.X - drawingStartX) / cellWidth);
+			int yIndex = (int)((e.Y - drawingStartY) / cellHeight);
 
 			for (int dx = -2; dx <= 2; dx++)
 			{
