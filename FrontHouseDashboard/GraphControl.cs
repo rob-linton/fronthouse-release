@@ -20,6 +20,7 @@ namespace RedisGraphViewer
 		private const int TotalLifespanSeconds = 40;
 		private new const int Padding = 10;
 		private const int RightExtraPadding = 100;
+		private const int MaxPointRadius = 48;  // 8 base + 40 max additional
 
 		private DateTime _lastRefreshTime;
 		private string _prefix = "CLIENT";
@@ -75,8 +76,15 @@ namespace RedisGraphViewer
 			var g = e.Graphics;
 			g.Clear(Color.Black);
 
-			float usableWidth = Width - Padding * 2 - RightExtraPadding;
-			float usableHeight = Height - Padding * 2;
+			// Adjust usable area to account for maximum point size
+			float usableWidth = Width - (Padding * 2) - RightExtraPadding;
+			float usableHeight = Height - (Padding * 2);
+
+			// Calculate drawing area that allows points to overlap padding
+			float drawingStartX = Padding + MaxPointRadius;
+			float drawingStartY = Padding + MaxPointRadius;
+			float drawingWidth = usableWidth - (MaxPointRadius * 2);
+			float drawingHeight = usableHeight - (MaxPointRadius * 2);
 
 			List<GraphPoint> snapshot;
 			lock (_activePoints)
@@ -92,15 +100,15 @@ namespace RedisGraphViewer
 			int minuteRange = maxMinute - minMinute + 1;
 			int credibilityRange = 100;
 
-			float cellWidth = usableWidth / minuteRange;
-			float cellHeight = usableHeight / credibilityRange;
+			float cellWidth = drawingWidth / minuteRange;
+			float cellHeight = drawingHeight / credibilityRange;
 
 			// Draw empty state message if no data
 			if (snapshot.Count == 0)
 			{
 				DrawEmptyState(g);
-				DrawGrid(g, minuteRange, credibilityRange, cellWidth, cellHeight);
-				DrawAxes(g, minuteRange, credibilityRange, cellWidth, cellHeight);
+				DrawGrid(g, minuteRange, credibilityRange, cellWidth, cellHeight, drawingStartX, drawingStartY, drawingWidth, drawingHeight);
+				DrawAxes(g, minuteRange, credibilityRange, cellWidth, cellHeight, drawingStartX, drawingStartY);
 				DrawTitle(g);
 				DrawVerticalCredibilityLegend(g);
 				return;
@@ -137,8 +145,9 @@ namespace RedisGraphViewer
 				float normTotal = Math.Min(1, (float)(point.Total / maxTotal));
 				float radius = 8 + normTotal * 40;
 
-				float centerX = Padding + (x * cellWidth) + (cellWidth / 2);
-				float centerY = Padding + yGrid * cellHeight + (cellHeight / 2);
+				// Calculate point center position allowing overlap into padding
+				float centerX = drawingStartX + (x * cellWidth) + (cellWidth / 2);
+				float centerY = drawingStartY + yGrid * cellHeight + (cellHeight / 2);
 
 				using var path = new System.Drawing.Drawing2D.GraphicsPath();
 				path.AddEllipse(centerX - radius, centerY - radius, radius * 2, radius * 2);
@@ -158,10 +167,8 @@ namespace RedisGraphViewer
 			}
 
 			DrawTitle(g);
-			DrawGrid(g, minuteRange, credibilityRange, cellWidth, cellHeight);
-			DrawAxes(g, minuteRange, credibilityRange, cellWidth, cellHeight);
-			//DrawLegend(g, Padding + 20, Height - Padding - 35 - 10, 90, 10);
-			//DrawSizeLegend(g, Padding + 100 + 20, Height - Padding - 50 - 50, maxTotal);
+			DrawGrid(g, minuteRange, credibilityRange, cellWidth, cellHeight, drawingStartX, drawingStartY, drawingWidth, drawingHeight);
+			DrawAxes(g, minuteRange, credibilityRange, cellWidth, cellHeight, drawingStartX, drawingStartY);
 			DrawVerticalCredibilityLegend(g);
 		}
 		private void DrawTitle(Graphics g)
@@ -191,40 +198,48 @@ namespace RedisGraphViewer
 			g.DrawString("[ ]", closeFont, closeBrush, closeRect.Left + 3, closeRect.Top + 1);
 		}
 
-		private void DrawGrid(Graphics g, int minuteRange, int credibilityRange, float cellWidth, float cellHeight)
+		private void DrawGrid(Graphics g, int minuteRange, int credibilityRange, float cellWidth, float cellHeight, 
+			float startX, float startY, float width, float height)
 		{
 			using var gridPen = new Pen(Color.FromArgb(40, Color.White));
+			
+			// Draw vertical grid lines
 			for (int x = 0; x <= minuteRange; x++)
 			{
-				float xLine = Padding + (x * cellWidth);
-				g.DrawLine(gridPen, xLine, Padding, xLine, Height - Padding);
+				float xLine = startX + (x * cellWidth);
+				g.DrawLine(gridPen, xLine, startY, xLine, startY + height);
 			}
+			
+			// Draw horizontal grid lines
 			for (int yGridLine = 0; yGridLine <= credibilityRange; yGridLine++)
 			{
-				float yLine = Padding + yGridLine * cellHeight;
-				g.DrawLine(gridPen, Padding, yLine, Width - Padding - RightExtraPadding, yLine);
+				float yLine = startY + yGridLine * cellHeight;
+				g.DrawLine(gridPen, startX, yLine, startX + width, yLine);
 			}
 		}
 
-		private void DrawAxes(Graphics g, int minuteRange, int credibilityRange, float cellWidth, float cellHeight)
+		private void DrawAxes(Graphics g, int minuteRange, int credibilityRange, float cellWidth, float cellHeight,
+			float startX, float startY)
 		{
 			using var axisFont = new Font(Font.FontFamily, 8);
 			using var axisBrush = new SolidBrush(Color.White);
 
+			// Draw minute labels
 			for (int x = 0; x <= minuteRange; x += 120)
 			{
-				int totalMin = minuteRange - x; // Reverse the label
+				int totalMin = minuteRange - x;
 				string label = $"{totalMin}m";
 				var size = g.MeasureString(label, axisFont);
-				float xPos = Padding + (x * cellWidth) + cellWidth / 2;
-				g.DrawString(label, axisFont, axisBrush, xPos - size.Width / 2, Height - Padding - size.Height - 5);
+				float xPos = startX + (x * cellWidth) + cellWidth / 2;
+				g.DrawString(label, axisFont, axisBrush, xPos - size.Width / 2, Height - Padding - size.Height);
 			}
 
+			// Draw credibility labels
 			for (int yLabel = 0; yLabel <= credibilityRange; yLabel += 10)
 			{
 				string label = (100 - yLabel).ToString();
 				var size = g.MeasureString(label, axisFont);
-				g.DrawString(label, axisFont, axisBrush, Padding - 2 + 5, Padding + yLabel * cellHeight - size.Height / 2);
+				g.DrawString(label, axisFont, axisBrush, Padding, startY + yLabel * cellHeight - size.Height / 2);
 			}
 		}
 
