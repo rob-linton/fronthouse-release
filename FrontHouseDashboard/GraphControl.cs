@@ -182,8 +182,8 @@ namespace RedisGraphViewer
 			var titleLines = new List<string>
 			{
 				$"Prefix: {Prefix}",
-				$"Active Points: {_activePoints.Count}",
-				$"Last Refresh: {LastRefreshTime:HH:mm:ss}"
+				$"Active Points: {_activePointsNew.Count}",
+				$"Last Refresh: {_lastRefreshTime.ToLocalTime():HH:mm:ss}"
 			};
 
 			using var titleFont = new Font(Font.FontFamily, 10);
