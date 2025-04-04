@@ -25,6 +25,9 @@ namespace RedisGraphViewer
 		private DateTime _lastRefreshTime;
 		private string _prefix = "CLIENT";
 
+		private string? _currentTooltipText = null;
+		private Point _lastTooltipLocation;
+
 		public Func<Task<List<GraphPoint>>>? DataProvider { get; set; }
 
 		public string Prefix
@@ -381,7 +384,6 @@ namespace RedisGraphViewer
 			float usableWidth = Width - (Padding * 2) - RightExtraPadding;
 			float usableHeight = Height - (Padding * 2);
 
-			// Adjust starting position to account for padding and max point radius
 			float drawingStartX = Padding + MaxPointRadius;
 			float drawingStartY = Padding + MaxPointRadius;
 			float drawingWidth = usableWidth - (MaxPointRadius * 2);
@@ -390,9 +392,10 @@ namespace RedisGraphViewer
 			float cellWidth = drawingWidth / minuteRange;
 			float cellHeight = drawingHeight / credibilityRange;
 
-			// Adjust mouse position to account for drawing area offset
 			int xIndex = (int)((e.X - drawingStartX) / cellWidth);
 			int yIndex = (int)((e.Y - drawingStartY) / cellHeight);
+
+			string? newTooltipText = null;
 
 			for (int dx = -2; dx <= 2; dx++)
 			{
@@ -401,14 +404,30 @@ namespace RedisGraphViewer
 					var cell = (x: xIndex + dx, y: yIndex + dy);
 					if (_cellData.TryGetValue(cell, out var point))
 					{
-						string text = $"IP: {point.IpAddress}\nMinutes: {point.TotalMinutes}\nCredibility: {point.Credibility:F1}%\nTotal: {point.Total:F0}\nBlocked: {point.Blocked:F0}";
-						_tooltip.Show(text, this, e.Location.X + 10, e.Location.Y + 10, 2000);
-						return;
+						newTooltipText = $"IP: {point.IpAddress}\nMinutes: {point.TotalMinutes}\nCredibility: {point.Credibility:F1}%\nTotal: {point.Total:F0}\nBlocked: {point.Blocked:F0}";
+						break;
 					}
 				}
+				if (newTooltipText != null) break;
 			}
 
-			_tooltip.Hide(this);
+			// Only update tooltip if text changed or mouse moved significantly
+			if (newTooltipText != null)
+			{
+				if (newTooltipText != _currentTooltipText || 
+					Math.Abs(e.Location.X - _lastTooltipLocation.X) > 5 || 
+					Math.Abs(e.Location.Y - _lastTooltipLocation.Y) > 5)
+				{
+					_tooltip.Show(newTooltipText, this, e.Location.X + 10, e.Location.Y + 10, 10000);
+					_currentTooltipText = newTooltipText;
+					_lastTooltipLocation = e.Location;
+				}
+			}
+			else if (_currentTooltipText != null)
+			{
+				_tooltip.Hide(this);
+				_currentTooltipText = null;
+			}
 		}
 
 		private Color GetBlockedColor(double total, double maxTotal)
