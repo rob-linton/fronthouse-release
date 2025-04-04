@@ -16,7 +16,7 @@ namespace RedisGraphViewer
 		private readonly CustomToolTip _tooltip = new();
 		private readonly Random _rand = new();
 
-		private const int FadeInSeconds = 5;
+		private const int FadeInSeconds = 2;
 		private const int FadeStartSeconds = 10;
 		private const int TotalLifespanSeconds = 40;
 		private new const int Padding = 10;
