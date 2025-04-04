@@ -207,11 +207,17 @@ public static class BlacklistService
 		var blocked = (long)(blockedStr.HasValue ? blockedStr : 0);
 		var credibility = 1.0 - (double)blocked / total;
 
-		// Hard block threshold: allow only if URL was clean
+		// First check if credibility is good (>= 50%)
+		if (credibility >= _blockThreshold)  // _blockThreshold is 0.5 (50%)
+		{
+			Console.WriteLine($"*** => [Decision] {ip} has good credibility ({credibility:P0}) — allowing regardless of blacklists.");
+			return BlockDecision.Allow;
+		}
+
+		// Hard block threshold check for very low credibility
 		if (credibility < _hardBlockThreshold)
 		{
 			bool isBlacklisted = await db.SetContainsAsync($"{ClientPrefix}urls:blacklist", path);
-
 			if (!isBlacklisted)
 			{
 				lock (_remoteBlacklist)
@@ -231,12 +237,7 @@ public static class BlacklistService
 			return BlockDecision.BlockDueToCredibility;
 		}
 
-		if (credibility >= _blockThreshold)
-		{
-			Console.WriteLine($"*** => [Decision] {ip} has good credibility ({credibility:P0}) — allowing.");
-			return BlockDecision.Allow;
-		}
-
+		// For connections with moderate credibility (between hard block and good), check whitelists/blacklists
 		if (await db.SetContainsAsync($"{ClientPrefix}urls:whitelist", path))
 		{
 			Console.WriteLine($"*** => [Decision] {ip} credibility low, but URL whitelisted — allowing.");
