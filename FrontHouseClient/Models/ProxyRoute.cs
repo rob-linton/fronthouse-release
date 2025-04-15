@@ -72,7 +72,13 @@ public class ProxyRoute
 
 		// Build the final URL based on preservation settings
 		var builder = new UriBuilder(baseUrl);
-		
+
+		builder.Path = builder.Path.TrimEnd('/') + context.Request.Path;
+		if (!string.IsNullOrEmpty(context.Request.QueryString.Value))
+		{
+			builder.Query = context.Request.QueryString.Value.TrimStart('?');
+		}
+
 		return builder.Uri.ToString();
 	}
 
