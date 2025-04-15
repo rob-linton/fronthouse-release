@@ -8,66 +8,105 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Grpc.HealthCheck;
 using Grpc.Core;
 using FrontHouseClient.Services;
+using FrontHouseClient.Models.Config;
+using Microsoft.Extensions.Logging;
+using System.Security.Cryptography.X509Certificates;
 
-var config = ProxyConfig.Load();
-ProxyConfig.WatchConfig();
-ProxyConfig.StartHealthChecks();
-BlacklistService.InitAsync().Wait();
-
-var builder = WebApplication.CreateBuilder(args);
-
-// Add gRPC configuration
-builder.Services.AddGrpc(options =>
+var loggerFactory = LoggerFactory.Create(builder =>
 {
-	options.MaxReceiveMessageSize = null; // No limit
-	options.MaxSendMessageSize = null;    // No limit
-	options.EnableDetailedErrors = true;
+	builder
+		.SetMinimumLevel(LogLevel.Information)
+		.AddConsole();
 });
 
-// Add gRPC Health Checks
-builder.Services.AddGrpcHealthChecks();
+var logger = loggerFactory.CreateLogger<Program>();
 
-// Configure Kestrel for HTTP/2
-builder.WebHost.ConfigureKestrel(options =>
+try
 {
-	options.ListenAnyIP(80, listenOptions =>
+	// Load and validate configuration
+	var config = await ConfigLoader.LoadConfigAsync("config.json", logger);
+	
+	// Initialize services with validated configuration
+	await BlacklistService.InitAsync();
+	
+	ProxyConfig.WatchConfig();
+	ProxyConfig.StartHealthChecks();
+
+	var builder = WebApplication.CreateBuilder(args);
+
+	// Add gRPC configuration
+	builder.Services.AddGrpc(options =>
 	{
-		listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
+		options.MaxReceiveMessageSize = null; // No limit
+		options.MaxSendMessageSize = null;    // No limit
+		options.EnableDetailedErrors = true;
 	});
 
-	if (!string.IsNullOrEmpty(config.SslCertPath))
+	// Add gRPC Health Checks
+	builder.Services.AddGrpcHealthChecks();
+
+	// Configure Kestrel
+	builder.WebHost.ConfigureKestrel(options =>
 	{
-		options.ListenAnyIP(443, listenOptions =>
+		// Configure HTTP endpoint
+		options.ListenAnyIP(80, listenOptions =>
 		{
 			listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
-			listenOptions.UseHttps(config.SslCertPath, config.SslCertPassword);
 		});
-	}
-});
 
-builder.Services.AddControllers();
-
-// Log version information
-Console.WriteLine($"FrontHouse Client v{VersionInfo.Version}");
-Console.WriteLine($"Build Date (AEST): {VersionInfo.BuildDate}");
-
-var app = builder.Build();
-
-Host.CreateDefaultBuilder(args)
-	.ConfigureWebHostDefaults(webBuilder =>
-	{
-		webBuilder.ConfigureKestrel(serverOptions =>
+		// Configure HTTPS endpoint
+		if (config.Tls != null)
 		{
-			serverOptions.ListenAnyIP(80);
-			if (!string.IsNullOrEmpty(config.SslCertPath))
+			options.ListenAnyIP(443, listenOptions =>
 			{
-				serverOptions.ListenAnyIP(443, listenOptions =>
-				{
-					listenOptions.UseHttps(config.SslCertPath, config.SslCertPassword);
-				});
-			}
-		})
-		.UseStartup<Startup>();
-	})
-	.Build()
-	.Run();
+				listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
+				
+				// Use the new TLS configuration if available
+				var certBytes = Convert.FromBase64String(config.Tls.CertificateBase64);
+				var cert = new X509Certificate2(certBytes, config.Tls.CertificatePassword);
+				listenOptions.UseHttps(cert);
+			});
+		}
+		// Fallback to legacy SSL configuration
+		else if (!string.IsNullOrEmpty(config.SslCertPath))
+		{
+			options.ListenAnyIP(443, listenOptions =>
+			{
+				listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
+				listenOptions.UseHttps(config.SslCertPath, config.SslCertPassword);
+			});
+		}
+	});
+
+	builder.Services.AddControllers();
+
+	// Log version information
+	Console.WriteLine($"FrontHouse Client v{VersionInfo.Version}");
+	Console.WriteLine($"Build Date (AEST): {VersionInfo.BuildDate}");
+
+	var app = builder.Build();
+
+	// Configure middleware
+	app.UseRouting();
+
+	// Map controllers and health check endpoint
+	app.MapControllers();
+	app.MapGrpcHealthChecksService();
+
+	// Run the application
+	await app.RunAsync();
+}
+catch (ConfigurationException ex)
+{
+	logger.LogError(ex, "Configuration error");
+	foreach (var error in ex.Errors)
+	{
+		logger.LogError("  {Property}: {Error}", error.PropertyName, error.ErrorMessage);
+	}
+	Environment.Exit(1);
+}
+catch (Exception ex)
+{
+	logger.LogError(ex, "Application startup failed");
+	Environment.Exit(1);
+}
