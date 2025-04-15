@@ -32,6 +32,8 @@ public class ProxyRoute
 	[JsonIgnore] public DateTime? CircuitOpenedAt = null;
 	[JsonIgnore] public DateTime? LastFailureAt = null;
 
+	public GrpcRouteConfig? GrpcConfig { get; set; }
+
 	public string SelectTarget(HttpContext context)
 	{
 		var healthyTargets = Targets.Where(t => t.IsHealthy).ToList();
@@ -135,4 +137,18 @@ public class ProxyRoute
 		FailureCount = 0;
 		LastFailureAt = null;
 	}
+}
+
+public class GrpcRouteConfig
+{
+	public GrpcRouteConfig()
+	{
+		MaxMessageSize = 4 * 1024 * 1024; // 4MB default
+		EnableCompression = true;
+		KeepAliveInterval = 60; // seconds
+	}
+
+	public int MaxMessageSize { get; set; }
+	public bool EnableCompression { get; set; }
+	public int KeepAliveInterval { get; set; }
 }

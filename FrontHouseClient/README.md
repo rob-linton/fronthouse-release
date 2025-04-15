@@ -6,7 +6,7 @@
 
 ## 📦 Summary
 
-- ⚡ HTTP(S) + WebSocket reverse proxy
+- ⚡ HTTP(S) + WebSocket + gRPC reverse proxy
 - 📊 Per-IP behavior tracking + learning
 - ☁️ Distributed Redis-backed state
 - 🔄 Self-healing config + cert reload
@@ -83,6 +83,7 @@
 - ✅ **HTTP**
 - ✅ **HTTPS**
 - ✅ **WebSocket** pass-through support
+- ✅ **gRPC** with streaming support
 - ✅ **Chunked and large file uploads/downloads** using streamed proxying
 
 ---
@@ -92,6 +93,7 @@
 - ✅ Per-target health checks (optional)
   - Supports HTTP health endpoints (`/health`)
   - Supports TCP connection checks (e.g., port 443 alive)
+  - Supports gRPC health checks (`grpc.health.v1.Health/Check`)
 - ⛔ Unhealthy targets are automatically excluded from routing
 
 ---
@@ -223,6 +225,35 @@ This file contains **route-specific configuration**. All sensitive settings are 
           "Weight": 2
         }
       ]
+    },
+    {
+      "PathRegex": "^/grpc/.*",
+      "LoadBalancing": "RoundRobin",
+      "GrpcConfig": {
+        "MaxMessageSize": 4194304,        // Maximum message size (4MB)
+        "EnableCompression": true,        // Enable gRPC compression
+        "KeepAliveInterval": 60          // Keep-alive interval in seconds
+      },
+      "RetryPolicy": {
+        "MaxRetries": 2,
+        "RetryDelayMs": 200
+      },
+      "CircuitBreaker": {
+        "FailureThreshold": 10,
+        "OpenPeriodSeconds": 30,
+        "FailureWindowSeconds": 60
+      },
+      "Targets": [
+        {
+          "Url": "https://grpc.example.invalid:50051",
+          "Weight": 1,
+          "HealthCheck": {
+            "Type": "grpc",               // gRPC health check
+            "Path": "/grpc.health.v1.Health/Check",
+            "IntervalSeconds": 10
+          }
+        }
+      ]
     }
   ]
 }
@@ -316,4 +347,31 @@ The circuit breaker now features smarter failure detection:
 
 ### Redis Configuration
 - `REDIS_CONNECTION`: Redis connection string (default: redis://localhost:6379)
+
+### 🔄 gRPC Support
+
+- ✅ **Full gRPC protocol support**:
+  - Unary calls
+  - Server streaming
+  - Client streaming
+  - Bidirectional streaming
+- 🔧 **Configurable settings**:
+  - Maximum message size
+  - Compression options
+  - Keep-alive intervals
+- 🏥 **Health checking**:
+  - Native gRPC health protocol support
+  - Automatic service discovery
+- 🔄 **Protocol handling**:
+  - Automatic HTTP/2 upgrade
+  - Header forwarding
+  - Status code mapping
+- ⚡ **Performance optimizations**:
+  - Streaming message handling
+  - Connection pooling
+  - Multiple HTTP/2 connections
+- 🔐 **Security**:
+  - TLS 1.2/1.3 support
+  - Custom certificate validation
+  - Header sanitization
 

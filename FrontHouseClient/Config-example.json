@@ -55,6 +55,26 @@
           "Weight": 1
         }
       ]
+    },
+    {
+      "PathRegex": "^/grpc/.*",
+      "LoadBalancing": "RoundRobin",
+      "GrpcConfig": {
+        "MaxMessageSize": 4194304,
+        "EnableCompression": true,
+        "KeepAliveInterval": 60
+      },
+      "Targets": [
+        {
+          "Url": "https://grpc.example.invalid:50051",
+          "Weight": 1,
+          "HealthCheck": {
+            "Type": "grpc",
+            "Path": "/grpc.health.v1.Health/Check",
+            "IntervalSeconds": 10
+          }
+        }
+      ]
     }
   ]
 }

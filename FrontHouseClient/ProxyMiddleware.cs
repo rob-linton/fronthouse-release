@@ -3,6 +3,9 @@ using StackExchange.Redis;
 using System.Net.WebSockets;
 using System.Security.Authentication;
 using System.Text.Json;
+using Grpc.Core;
+using Grpc.Net.Client;
+using Microsoft.Extensions.Primitives;
 
 public class ProxyMiddleware
 {
@@ -24,6 +27,13 @@ public class ProxyMiddleware
 			return;
 		}
 
+		// Check if this is a gRPC request
+		if (IsGrpcRequest(context.Request))
+		{
+			await HandleGrpcRequest(context, route);
+			return;
+		}
+
 		// Check if this is a WebSocket request
 		if (context.WebSockets.IsWebSocketRequest)
 		{
@@ -39,10 +49,10 @@ public class ProxyMiddleware
 		if (isLimited)
 		{
 			context.Response.StatusCode = 429;
-			context.Response.Headers.Add("X-RateLimit-Type", limitInfo!.Type);
-			context.Response.Headers.Add("X-RateLimit-Limit", limitInfo.Limit);
-			context.Response.Headers.Add("X-RateLimit-Current", limitInfo.Current);
-			context.Response.Headers.Add("X-RateLimit-Reset", limitInfo.ResetAt);
+			context.Response.Headers.Append("X-RateLimit-Type", limitInfo!.Type);
+			context.Response.Headers.Append("X-RateLimit-Limit", limitInfo.Limit.ToString());
+			context.Response.Headers.Append("X-RateLimit-Current", limitInfo.Current.ToString());
+			context.Response.Headers.Append("X-RateLimit-Reset", limitInfo.ResetAt);
 			
 			var response = new
 			{
@@ -240,15 +250,6 @@ public class ProxyMiddleware
 			}
 		}
 
-		// Remove problematic headers
-		context.Response.Headers.Remove("transfer-encoding");
-		context.Response.Headers.Remove("connection");
-		context.Response.Headers.Remove("keep-alive");
-		context.Response.Headers.Remove("upgrade");
-		context.Response.Headers.Remove("proxy-connection");
-
-		await responseMessage.Content.CopyToAsync(context.Response.Body);
-
 		// Only blacklist 4xx responses, whitelist 2xx and 3xx, ignore 5xx
 		var statusCode = (int)responseMessage.StatusCode;
 		if (statusCode < 500)  // Only process 2xx, 3xx, and 4xx
@@ -290,7 +291,7 @@ public class ProxyMiddleware
 
 		var clientWebSocket = new ClientWebSocket();
 		
-		// Copy headers that are safe to forward
+		// Fix header access
 		foreach (var header in context.Request.Headers)
 		{
 			try
@@ -311,9 +312,9 @@ public class ProxyMiddleware
 		}
 
 		// Add forwarding headers
-		clientWebSocket.Options.SetRequestHeader("X-Forwarded-For", context.Connection.RemoteIpAddress?.ToString());
+		clientWebSocket.Options.SetRequestHeader("X-Forwarded-For", context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
 		clientWebSocket.Options.SetRequestHeader("X-Forwarded-Proto", context.Request.Scheme);
-		clientWebSocket.Options.SetRequestHeader("X-Real-IP", context.Connection.RemoteIpAddress?.ToString());
+		clientWebSocket.Options.SetRequestHeader("X-Real-IP", context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
 
 		// Configure WebSocket options
 		clientWebSocket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
@@ -350,12 +351,6 @@ public class ProxyMiddleware
 			{
 				Console.WriteLine($"Inner exception: {ex.InnerException.Message}");
 				Console.WriteLine($"Inner stack trace: {ex.InnerException.StackTrace}");
-
-				if (ex.InnerException.InnerException != null)
-				{
-					Console.WriteLine($"Inner inner exception: {ex.InnerException.InnerException.Message}");
-					Console.WriteLine($"Inner inner stack trace: {ex.InnerException.InnerException.StackTrace}");
-				}
 			}
 
 			try
@@ -372,6 +367,9 @@ public class ProxyMiddleware
 				else
 				{
 					context.Response.StatusCode = 502;
+					// Fix header handling by using the indexer syntax
+					context.Response.Headers["grpc-status"] = ((int)StatusCode.Internal).ToString();
+					context.Response.Headers["grpc-message"] = $"WebSocket connection failed: {ex.Message}";
 					await context.Response.WriteAsync($"WebSocket connection failed: {ex.Message}");
 				}
 			}
@@ -473,5 +471,155 @@ public class ProxyMiddleware
 			await redis.KeyDeleteAsync(allowAllKey);
 			Console.WriteLine($"*** => [IP Credibility] {ip} is NOT trusted (good ratio: {goodRatio:P0})");
 		}
+	}
+
+	private bool IsGrpcRequest(HttpRequest request)
+	{
+		return request.ContentType?.StartsWith("application/grpc") == true ||
+			   request.Headers.ContainsKey("grpc-timeout") ||
+			   request.Headers.ContainsKey("grpc-encoding") ||
+			   request.Headers.ContainsKey("grpc-accept-encoding");
+	}
+
+	private async Task HandleGrpcRequest(HttpContext context, ProxyRoute route)
+	{
+		var targetUrl = route.SelectTarget(context);
+		
+		// Configure gRPC channel
+		var channelOptions = new GrpcChannelOptions
+		{
+			HttpHandler = new SocketsHttpHandler
+			{
+				EnableMultipleHttp2Connections = true,
+				KeepAlivePingDelay = TimeSpan.FromSeconds(60),
+				KeepAlivePingTimeout = TimeSpan.FromSeconds(30),
+				PooledConnectionIdleTimeout = Timeout.InfiniteTimeSpan,
+				SslOptions = new System.Net.Security.SslClientAuthenticationOptions
+				{
+					EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
+					RemoteCertificateValidationCallback = (sender, certificate, chain, errors) => true
+				}
+			},
+			MaxReceiveMessageSize = null, // No limit
+			MaxSendMessageSize = null     // No limit
+		};
+
+		using var channel = GrpcChannel.ForAddress(targetUrl, channelOptions);
+
+		try
+		{
+			// Create bidirectional pipe for request/response streaming
+			var requestStream = new MemoryStream();
+			await context.Request.Body.CopyToAsync(requestStream);
+			requestStream.Position = 0;
+
+			// Forward headers
+			var headers = new Metadata();
+			foreach (var header in context.Request.Headers)
+			{
+				if (!IsRestrictedHeader(header.Key))
+				{
+					var headerValue = header.Value.ToString();
+					if (!string.IsNullOrEmpty(headerValue))
+					{
+						headers.Add(header.Key, headerValue);
+					}
+				}
+			}
+
+			// Add forwarding headers
+			headers.Add("x-real-ip", context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+			headers.Add("x-forwarded-for", context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+			headers.Add("x-forwarded-proto", context.Request.Scheme);
+
+			// Create call invoker for the gRPC channel
+			var invoker = channel.CreateCallInvoker();
+
+			// Create method definition
+			var methodName = context.Request.Path.ToString().TrimStart('/');
+			var serviceName = context.Request.Headers["grpc-service"].ToString() ?? "UnknownService";
+
+			var method = new Method<byte[], byte[]>(
+				MethodType.Unary,
+				serviceName,
+				methodName,
+				new Marshaller<byte[]>(x => x, x => x),
+				new Marshaller<byte[]>(x => x, x => x)
+			);
+
+			// Make the call
+			var call = invoker.AsyncUnaryCall(
+				method,
+				serviceName,
+				new CallOptions(headers),
+				requestStream.ToArray()
+			);
+
+			try
+			{
+				var response = await call.ResponseAsync;
+
+				// Forward response headers
+				foreach (var header in call.GetTrailers())
+				{
+					if (!IsRestrictedHeader(header.Key))
+					{
+						context.Response.Headers[header.Key] = header.Value;
+					}
+				}
+
+				// Set response content type
+				context.Response.Headers["Content-Type"] = "application/grpc";
+				
+				// Write response
+				await context.Response.Body.WriteAsync(response);
+			}
+			catch (RpcException ex)
+			{
+				context.Response.StatusCode = StatusCodeToHttpStatus(ex.StatusCode);
+				context.Response.Headers["grpc-status"] = ((int)ex.StatusCode).ToString();
+				if (!string.IsNullOrEmpty(ex.Status.Detail))
+				{
+					context.Response.Headers["grpc-message"] = ex.Status.Detail;
+				}
+			}
+			catch (Exception ex)
+			{
+				context.Response.StatusCode = 502;
+				context.Response.Headers["grpc-status"] = ((int)StatusCode.Internal).ToString();
+				context.Response.Headers["grpc-message"] = $"Proxy error: {ex.Message}";
+			}
+		}
+		catch (Exception ex)
+		{
+			context.Response.StatusCode = 502;
+			context.Response.Headers.Append("grpc-status", ((int)StatusCode.Internal).ToString());
+			context.Response.Headers.Append("grpc-message", $"Proxy error: {ex.Message}");
+		}
+	}
+
+	private int StatusCodeToHttpStatus(StatusCode statusCode)
+	{
+		return statusCode switch
+		{
+			StatusCode.OK => 200,
+			StatusCode.Cancelled => 408,
+			StatusCode.Unknown => 500,
+			StatusCode.InvalidArgument => 400,
+			StatusCode.DeadlineExceeded => 504,
+			StatusCode.NotFound => 404,
+			StatusCode.AlreadyExists => 409,
+			StatusCode.PermissionDenied => 403,
+			StatusCode.ResourceExhausted => 429,
+			StatusCode.FailedPrecondition => 412,
+			StatusCode.Aborted => 409,
+			StatusCode.OutOfRange => 400,
+			StatusCode.Unimplemented => 501,
+			StatusCode.Internal => 500,
+			StatusCode.Unavailable => 503,
+			StatusCode.DataLoss => 500,
+			StatusCode.Unauthenticated => 401,
+			_ => 500
+		};
 	}
 }
