@@ -2,6 +2,7 @@
 using StackExchange.Redis;
 using System.Net.WebSockets;
 using System.Security.Authentication;
+using System.Text.Json;
 
 public class ProxyMiddleware
 {
@@ -34,13 +35,29 @@ public class ProxyMiddleware
 		var path = context.Request.Path.ToString();
 
 		// 🔒 Rate limiting check
-		if (await RateLimiter.IsLimitedAsync(ip, path))
+		var (isLimited, limitInfo) = await RateLimiter.IsLimitedAsync(ip, path);
+		if (isLimited)
 		{
 			context.Response.StatusCode = 429;
-			await context.Response.WriteAsync("Rate limit exceeded");
+			context.Response.Headers.Add("X-RateLimit-Type", limitInfo!.Type);
+			context.Response.Headers.Add("X-RateLimit-Limit", limitInfo.Limit);
+			context.Response.Headers.Add("X-RateLimit-Current", limitInfo.Current);
+			context.Response.Headers.Add("X-RateLimit-Reset", limitInfo.ResetAt);
+			
+			var response = new
+			{
+				error = "Rate limit exceeded",
+				details = limitInfo.Message,
+				type = limitInfo.Type,
+				limit = limitInfo.Limit,
+				current = limitInfo.Current,
+				resetAt = limitInfo.ResetAt
+			};
+
+			context.Response.ContentType = "application/json";
+			await context.Response.WriteAsync(JsonSerializer.Serialize(response));
 			return;
 		}
-
 
 		var decision = await BlacklistService.ShouldBlockAsync(ip, path);
 		if (decision != BlockDecision.Allow)
