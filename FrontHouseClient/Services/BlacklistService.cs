@@ -1,6 +1,8 @@
 ﻿using Newtonsoft.Json;
 using StackExchange.Redis;
 
+namespace FrontHouseClient.Services;
+
 public static class BlacklistService
 {
 	private static readonly HttpClient _httpClient = new();
@@ -12,7 +14,7 @@ public static class BlacklistService
 	private static double _blockThreshold = 0.5;
 	private static double _hardBlockThreshold = 0.2;
 	private static string _mode = "training";
-	private static readonly string ClientPrefix = EnvHelper.Get("REDIS_CLIENT_PREFIX", "CLIENT:");
+	private static string ClientPrefix => $"{_key}:";
 	private static IConnectionMultiplexer _redis => ProxyConfig.RedisConnection!;
 
 	public static async Task InitAsync()

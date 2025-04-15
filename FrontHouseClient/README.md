@@ -84,7 +84,7 @@
 
 ---
 
-### �� Protocol Support
+### 🔄 Protocol Support
 
 - ✅ **HTTP**
 - ✅ **HTTPS**
@@ -201,7 +201,7 @@ In **production mode**, the proxy evaluates each request against a set of escala
 ```json
 {
   "Api": {
-    "Key": "your-api-key",        // API key for remote blacklist URL lookup
+    "Key": "your-api-key",        // API key for remote blacklist URL lookup and Redis prefix
     "Token": "your-api-token"     // API token for remote API auth
   },
   "Tls": {
@@ -249,34 +249,31 @@ In **production mode**, the proxy evaluates each request against a set of escala
 }
 ```
 
-### 📄 Legacy .env Configuration
+### 📄 Environment Configuration
 
-> Note: `.env` configuration is maintained for backward compatibility. The `config.json` method is preferred for new deployments.
-
-#### 🔐 Credentials
-| Key | Description | Default |
-|-----|-------------|---------|
-| `KEY` | API key for remote blacklist URL lookup | *(optional)* |
-| `TOKEN` | API token for remote API auth | *(optional)* |
-
-#### 🔒 TLS
-| Key | Description | Default |
-|-----|-------------|---------|
-| `SSL_CERT_PATH` | Path to TLS certificate file | *(optional)* |
-| `SSL_CERT_PASSWORD` | Password for the certificate | *(optional)* |
-
-#### ☁️ Redis
+#### 🔌 Required Settings
 | Key | Description | Default |
 |-----|-------------|---------|
 | `REDIS_CONNECTION` | Redis connection string | *(required)* |
-| `REDIS_CLIENT_PREFIX` | Prefix for proxy Redis keys | `CLIENT:` |
-| `REDIS_RATELIMIT_PREFIX` | Prefix for rate limiting keys | `ratelimit:` |
 
-#### 🚫 Blocking
+#### 🔐 Authentication (Legacy Support)
+| Key | Description | Default |
+|-----|-------------|---------|
+| `KEY` | API key for blacklist lookup and Redis prefix | *(falls back to config.json)* |
+| `TOKEN` | API token for remote API auth | *(falls back to config.json)* |
+
+#### 🔒 TLS (Legacy Support)
+| Key | Description | Default |
+|-----|-------------|---------|
+| `SSL_CERT_PATH` | Path to TLS certificate file | *(falls back to config.json)* |
+| `SSL_CERT_PASSWORD` | Password for the certificate | *(falls back to config.json)* |
+
+#### 🧠 Learning & Blocking
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `BLOCK_THRESHOLD` | `double` | `0.5` | If credibility ≥ this, allow IP |
 | `BLOCK_HARD_THRESHOLD` | `double` | `0.2` | Below this → block even if URL is clean |
+| `LEARNING_GLOBAL_5XX_THRESHOLD` | `int` | `20` | Pause learning if 5xx errors exceed this |
 
 #### 🚦 Rate Limiting
 | Key | Type | Default | Description |
@@ -284,6 +281,24 @@ In **production mode**, the proxy evaluates each request against a set of escala
 | `RATE_LIMIT_ENABLED` | `bool` | `true` | Enable/disable all rate limiting |
 | `RATE_LIMIT_GLOBAL_PER_MINUTE` | `int` | `100` | Max requests per IP across all paths |
 | `RATE_LIMIT_PER_IP_PER_MINUTE` | `int` | `200` | Max requests per IP (independent of route) |
+
+## 🧠 Redis Keys
+
+All Redis keys are prefixed with your API key for isolation and security:
+
+| Redis Key | Purpose |
+|-----------|---------|
+| `{api-key}:req:total:{ip}` | All requests from IP |
+| `{api-key}:req:blocked:{ip}` | Blocked requests from IP |
+| `{api-key}:req:allow:{ip}` | IP is trusted even if matching blacklist |
+| `{api-key}:urls:whitelist` | Known good URLs |
+| `{api-key}:urls:blacklist` | Known bad URLs |
+| `{api-key}:config:mode` | Current operational mode |
+| `{api-key}:ratelimit:{ip}:{minute}` | Global rate limit bucket per IP |
+| `{api-key}:ratelimit:ip:{ip}:{minute}` | Per-IP general bucket |
+| `{api-key}:ratelimit:{ip}:{path}:{minute}` | Per-route rate bucket |
+
+> Note: The API key from `config.json` (or fallback to `.env` KEY) is used as a prefix for all Redis keys, providing isolation between different instances and improved security.
 
 ### 🔄 Hot Reloading
 
@@ -294,13 +309,13 @@ In **production mode**, the proxy evaluates each request against a set of escala
 ### 🏗️ Deployment Considerations
 
 #### Cloud-Native Deployments (Recommended)
-- Use `config.json` for all configuration
+- Use `config.json` for all configuration except Redis connection
 - Store certificates as base64 strings in configuration
 - Utilize container secrets management
 - Enable horizontal scaling
 
 #### Traditional Deployments
-- Can use `.env` file for configuration
+- Can use `.env` file for all configuration
 - Support for file-based certificates
 - Maintains compatibility with existing setups
 
@@ -335,4 +350,28 @@ In **production mode**, the proxy evaluates each request against a set of escala
   - TLS 1.2/1.3 support
   - Custom certificate validation
   - Header sanitization
+
+### ☁️ Redis Configuration
+
+| Key | Description | Default |
+|-----|-------------|---------|
+| `REDIS_CONNECTION` | Redis connection string | *(required)* |
+
+> Note: Redis keys are now automatically prefixed with your API key for isolation and security.
+
+## 🧠 Redis Keys
+
+All Redis keys are prefixed with your API key:
+
+| Redis Key | Purpose |
+|-----------|---------|
+| `{api-key}:req:total:{ip}` | All requests from IP |
+| `{api-key}:req:blocked:{ip}` | Blocked requests from IP |
+| `{api-key}:req:allow:{ip}` | IP is trusted even if matching blacklist |
+| `{api-key}:urls:whitelist` | Known good URLs |
+| `{api-key}:urls:blacklist` | Known bad URLs |
+| `{api-key}:config:mode` | Current operational mode |
+| `{api-key}:ratelimit:{ip}:{minute}` | Global rate limit bucket per IP |
+| `{api-key}:ratelimit:ip:{ip}:{minute}` | Per-IP general bucket |
+| `{api-key}:ratelimit:{ip}:{path}:{minute}` | Per-route rate bucket |
 

@@ -1,4 +1,5 @@
 ﻿using StackExchange.Redis;
+using FrontHouseClient.Services;
 
 public class RateLimitExceededInfo
 {
@@ -17,6 +18,11 @@ public static class RateLimiter
 	private static readonly int GlobalLimit = EnvHelper.GetInt("RATE_LIMIT_GLOBAL_PER_MINUTE", 100);
 	private static readonly int PerIpLimit = EnvHelper.GetInt("RATE_LIMIT_PER_IP_PER_MINUTE", 200);
 
+	private static string GetKeyPrefix()
+	{
+		return ProxyConfig.Current?.GetRedisPrefix() ?? string.Empty;
+	}
+
 	public static async Task<(bool isLimited, RateLimitExceededInfo? info)> IsLimitedAsync(string ip, string path)
 	{
 		if (!IsEnabled) return (false, null);
@@ -31,7 +37,7 @@ public static class RateLimiter
 		var trainingViolationsKey = $"{Prefix}training:ratelimit:violations";
 		
 		// 🌐 Global rate limit per IP
-		var globalKey = $"{Prefix}{RatelimitPrefix}{ip}:{minuteWindow}";
+		var globalKey = $"{GetKeyPrefix()}ratelimit:{ip}:{minuteWindow}";
 		var globalCount = await db.StringIncrementAsync(globalKey);
 		await db.KeyExpireAsync(globalKey, TimeSpan.FromMinutes(2));
 
@@ -59,7 +65,7 @@ public static class RateLimiter
 		}
 
 		// �� Per-IP independent limit
-		var ipKey = $"{Prefix}{RatelimitPrefix}ip:{ip}:{minuteWindow}";
+		var ipKey = $"{GetKeyPrefix()}ratelimit:ip:{ip}:{minuteWindow}";
 		var ipCount = await db.StringIncrementAsync(ipKey);
 		await db.KeyExpireAsync(ipKey, TimeSpan.FromMinutes(2));
 
@@ -93,7 +99,7 @@ public static class RateLimiter
 
 		if (routeLimit.HasValue)
 		{
-			var routeKey = $"{Prefix}{RatelimitPrefix}route:{path}:{minuteWindow}";
+			var routeKey = $"{GetKeyPrefix()}ratelimit:{path}:{minuteWindow}";
 			var routeCount = await db.StringIncrementAsync(routeKey);
 			await db.KeyExpireAsync(routeKey, TimeSpan.FromMinutes(2));
 

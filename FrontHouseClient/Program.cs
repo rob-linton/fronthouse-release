@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Grpc.HealthCheck;
 using Grpc.Core;
+using FrontHouseClient.Services;
 
 var config = ProxyConfig.Load();
 ProxyConfig.WatchConfig();

@@ -6,6 +6,7 @@ using System.Text.Json;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.Extensions.Primitives;
+using FrontHouseClient.Services;
 
 public class ProxyMiddleware
 {
