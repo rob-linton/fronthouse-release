@@ -281,8 +281,7 @@ public class ProxyMiddleware
 		Console.WriteLine($"🔌 WebSocket connection request:");
 		Console.WriteLine($"  From: {context.Request.Path}{context.Request.QueryString}");
 		Console.WriteLine($"  To: {targetUrl}");
-		Console.WriteLine($"  PreserveRequestPath: {route.PreserveRequestPath}");
-		Console.WriteLine($"  PreserveQueryString: {route.PreserveQueryString}");
+		
 
 		// Log headers for debugging
 		foreach (var header in context.Request.Headers)

@@ -57,25 +57,8 @@ public static class ConfigLoader
                 throw new ConfigurationException("Failed to load configuration", new[] { error });
             }
 
-            // Read and parse JSON
-            var jsonContent = await File.ReadAllTextAsync(configPath);
-            ProxyConfig? config;
-            
-            try
-            {
-                config = JsonSerializer.Deserialize<ProxyConfig>(jsonContent, JsonOptions);
-            }
-            catch (JsonException ex)
-            {
-                var error = new ValidationFailure("ConfigFile", $"Invalid JSON: {ex.Message}");
-                throw new ConfigurationException("Failed to parse configuration", new[] { error });
-            }
-
-            if (config == null)
-            {
-                var error = new ValidationFailure("ConfigFile", "Configuration file is empty or invalid");
-                throw new ConfigurationException("Failed to parse configuration", new[] { error });
-            }
+            // Load the configuration using ProxyConfig.Load
+            var config = ProxyConfig.Load(configPath);
 
             // Validate configuration
             var validator = new ProxyConfigValidator();

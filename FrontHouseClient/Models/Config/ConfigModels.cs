@@ -64,7 +64,7 @@ public class RouteConfig
     public List<TargetConfig> Targets { get; set; } = new();
 }
 
-public class ProxyConfig
+public class AppConfig
 {
     public ApiConfig Api { get; set; } = new();
     public TlsConfig? Tls { get; set; }

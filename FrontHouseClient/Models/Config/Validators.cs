@@ -216,7 +216,8 @@ public class RouteConfigValidator : AbstractValidator<RouteConfig>
         RuleFor(x => x)
             .Must(HaveValidGrpcConfiguration)
             .WithMessage("gRPC routes must have GrpcConfig specified and use HTTPS targets");
-    }
+
+	}
 
     private static bool BeValidRegex(string pattern)
     {
@@ -247,16 +248,16 @@ public class ProxyConfigValidator : AbstractValidator<ProxyConfig>
 {
     public ProxyConfigValidator()
     {
-        RuleFor(x => x.Api)
-            .NotNull()
-            .SetValidator(new ApiConfigValidator());
+        //RuleFor(x => x.Api)
+		//	.NotNull()
+		//	.SetValidator(new ApiConfigValidator());
 
-        When(x => x.Tls != null, () =>
-        {
-            RuleFor(x => x.Tls!)
-                .SetValidator(new TlsConfigValidator()!)
-                .When(x => x.Tls != null);
-        });
+        //When(x => x.Tls != null, () =>
+        //{
+        //    RuleFor(x => x.Tls!)
+        //        .SetValidator(new TlsConfigValidator()!)
+        //        .When(x => x.Tls != null);
+        //});
 
         // Legacy SSL validation
         When(x => x.SslCertPath != null, () =>
@@ -271,16 +272,16 @@ public class ProxyConfigValidator : AbstractValidator<ProxyConfig>
         });
 
         // Ensure only one SSL configuration method is used
-        RuleFor(x => x)
-            .Must(config => !(config.Tls != null && config.SslCertPath != null))
-            .WithMessage("Cannot specify both TLS configuration and legacy SSL certificate path");
+        //RuleFor(x => x)
+        //    .Must(config => !(config.Tls != null && config.SslCertPath != null))
+        //    .WithMessage("Cannot specify both TLS configuration and legacy SSL certificate path");
 
         RuleFor(x => x.Routes)
             .NotEmpty()
             .WithMessage("At least one route must be specified");
 
-        RuleForEach(x => x.Routes)
-            .SetValidator(new RouteConfigValidator());
+        //RuleForEach(x => x.Routes)
+        //    .SetValidator(new RouteConfigValidator());
 
         RuleFor(x => x)
             .Must(HaveUniqueRoutePatterns)

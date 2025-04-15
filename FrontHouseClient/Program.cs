@@ -23,9 +23,17 @@ var logger = loggerFactory.CreateLogger<Program>();
 
 try
 {
+	// Load environment variables from .env file
+	Env.Load();
+
 	// Load and validate configuration
 	var config = await ConfigLoader.LoadConfigAsync("config.json", logger);
-	
+
+	// Pretty print the route configuration
+	Console.WriteLine("Route Configuration:");
+	Console.WriteLine(JsonConvert.SerializeObject(config.Routes, Formatting.Indented));
+
+
 	// Initialize services with validated configuration
 	await BlacklistService.InitAsync();
 	
@@ -55,7 +63,7 @@ try
 		});
 
 		// Configure HTTPS endpoint
-		if (config.Tls != null)
+		if (config.Tls != null && !string.IsNullOrEmpty(config.Tls.CertificateBase64))
 		{
 			options.ListenAnyIP(443, listenOptions =>
 			{
@@ -88,6 +96,8 @@ try
 
 	// Configure middleware
 	app.UseRouting();
+	app.UseWebSockets();
+	app.UseMiddleware<ProxyMiddleware>();
 
 	// Map controllers and health check endpoint
 	app.MapControllers();

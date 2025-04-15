@@ -11,8 +11,6 @@ public class ProxyRoute
 		CircuitBreaker = new CircuitBreakerConfig();
 		ClientCertificate = new ClientCertificateConfig();
 		Targets = new List<ProxyTarget>();
-		PreserveRequestPath = false;
-		PreserveQueryString = true;
 	}
 	public int? RateLimitPerMinute { get; set; }
 	public string PathRegex { get; set; }
@@ -23,8 +21,6 @@ public class ProxyRoute
 	public CircuitBreakerConfig CircuitBreaker { get; set; }
 	public ClientCertificateConfig ClientCertificate { get; set; }
 	public List<ProxyTarget> Targets { get; set; }
-	public bool PreserveRequestPath { get; set; }
-	public bool PreserveQueryString { get; set; }
 
 	[JsonIgnore] private int _rrIndex = -1;
 	[JsonIgnore] private readonly object _lbLock = new();
@@ -77,16 +73,6 @@ public class ProxyRoute
 		// Build the final URL based on preservation settings
 		var builder = new UriBuilder(baseUrl);
 		
-		if (PreserveRequestPath)
-		{
-			builder.Path = builder.Path.TrimEnd('/') + context.Request.Path;
-		}
-		
-		if (PreserveQueryString && !string.IsNullOrEmpty(context.Request.QueryString.Value))
-		{
-			builder.Query = context.Request.QueryString.Value.TrimStart('?');
-		}
-
 		return builder.Uri.ToString();
 	}
 
