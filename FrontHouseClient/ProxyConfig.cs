@@ -11,11 +11,13 @@ public class ProxyConfig
 		Routes = new List<ProxyRoute>();
 		Redis = new RedisConfig();
 		Tls = new TlsConfig();
+		Api = new ApiConfig();
 	}
 
 	public static ProxyConfig? Current { get; private set; }
 	public List<ProxyRoute> Routes { get; set; }
 	public TlsConfig Tls { get; set; }
+	public ApiConfig Api { get; set; }
 	public static IConnectionMultiplexer? RedisConnection { get; private set; }
 	public RedisConfig Redis { get; set; }
 
@@ -35,6 +37,7 @@ public class ProxyConfig
 		{
 			Routes = doc?.Routes ?? new List<ProxyRoute>(),
 			Tls = doc?.Tls ?? new TlsConfig(),
+			Api = doc?.Api ?? new ApiConfig(),
 			Redis = new RedisConfig
 			{
 				ConnectionString = EnvHelper.Require("REDIS_CONNECTION"),
@@ -47,6 +50,16 @@ public class ProxyConfig
 		{
 			config.SslCertPath = EnvHelper.Get("SSL_CERT_PATH", string.Empty);
 			config.SslCertPassword = EnvHelper.Get("SSL_CERT_PASSWORD", string.Empty);
+		}
+
+		// If no API credentials in config.json, try environment variables
+		if (string.IsNullOrEmpty(config.Api.Key))
+		{
+			config.Api.Key = EnvHelper.Get("KEY", string.Empty);
+		}
+		if (string.IsNullOrEmpty(config.Api.Token))
+		{
+			config.Api.Token = EnvHelper.Get("TOKEN", string.Empty);
 		}
 
 		RedisConnection = RedisConnectionFactory.GetConnection(config.Redis.ConnectionString);

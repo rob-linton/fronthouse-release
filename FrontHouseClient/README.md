@@ -77,10 +77,14 @@
   - Each route can specify a client certificate
   - Certificates are hot-reloaded on change
 - 🔐 **Header forwarding** is clean and controllable (inject or strip as needed)
+- 🔑 **API Authentication**:
+  - Configurable via `config.json` or `.env`
+  - Supports API key and token authentication
+  - Secure storage of credentials
 
 ---
 
-### 🌐 Protocol Support
+### �� Protocol Support
 
 - ✅ **HTTP**
 - ✅ **HTTPS**
@@ -112,10 +116,16 @@
 
 ### 🔧 Configuration & DevOps
 
-- ✅ **Runtime config from `.env`**
-  - API keys, Redis config, thresholds, TLS, and rate limits
-- ✅ **Route configuration from `config.json`**
-  - Regex routes, upstreams, sticky session, circuit breaker
+- ✅ **Configuration priority**:
+  1. `config.json` values take precedence
+  2. Falls back to `.env` values if not found in `config.json`
+- ✅ **Credentials in `config.json`**:
+  - API key and token
+  - TLS certificate (base64-encoded)
+  - Certificate password
+- ✅ **Legacy `.env` support**:
+  - API credentials
+  - File-based TLS certificates
 - 🔄 **Hot-reloads `config.json`** on file change
 - 🔄 **Hot-reloads mTLS certificates** automatically
 - ✅ Minimal NuGet dependencies for performance and portability
@@ -179,22 +189,29 @@ In **production mode**, the proxy evaluates each request against a set of escala
 
 ---
 
-## ⚙️ `config.json` Structure
+## ⚙️ Configuration
 
-This file contains **route-specific configuration**. All sensitive settings are in `.env`.
+### 🔧 Configuration Priority
 
-### 🧾 Example Schema
+1. Values in `config.json` take precedence
+2. Falls back to `.env` values if not found in `config.json`
+
+### 📝 Config.json Structure
 
 ```json
 {
+  "Api": {
+    "Key": "your-api-key",        // API key for remote blacklist URL lookup
+    "Token": "your-api-token"     // API token for remote API auth
+  },
   "Tls": {
-    "CertificateBase64": "base64-encoded-cert-data", // Optional: Load certificate from base64 string
-    "CertificatePassword": "your-cert-password"      // Required if using base64 certificate
+    "CertificateBase64": "base64-encoded-cert-data",  // Base64 encoded PFX/PKCS#12
+    "CertificatePassword": "your-cert-password"       // Certificate password
   },
   "Routes": [
     {
       "PathRegex": "^/api",
-      "RateLimitPerMinute": 30,          // Global limit for this route across all IPs
+      "RateLimitPerMinute": 30,
       "LoadBalancing": "WeightedRoundRobin",
       "PreserveRequestPath": false,
       "PreserveQueryString": true,
@@ -208,9 +225,9 @@ This file contains **route-specific configuration**. All sensitive settings are 
         "RetryDelayMs": 200
       },
       "CircuitBreaker": {
-        "FailureThreshold": 10,           // Increased threshold for stability
-        "OpenPeriodSeconds": 30,          // How long circuit stays open
-        "FailureWindowSeconds": 60        // Time window for counting failures
+        "FailureThreshold": 10,
+        "OpenPeriodSeconds": 30,
+        "FailureWindowSeconds": 60
       },
       "ClientCertificate": {
         "CertPath": "certs/client.pfx",
@@ -225,39 +242,6 @@ This file contains **route-specific configuration**. All sensitive settings are 
             "Path": "/health",
             "IntervalSeconds": 10
           }
-        },
-        {
-          "Url": "https://api-backend-2.internal",
-          "Weight": 2
-        }
-      ]
-    },
-    {
-      "PathRegex": "^/grpc/.*",
-      "LoadBalancing": "RoundRobin",
-      "GrpcConfig": {
-        "MaxMessageSize": 4194304,        // Maximum message size (4MB)
-        "EnableCompression": true,        // Enable gRPC compression
-        "KeepAliveInterval": 60          // Keep-alive interval in seconds
-      },
-      "RetryPolicy": {
-        "MaxRetries": 2,
-        "RetryDelayMs": 200
-      },
-      "CircuitBreaker": {
-        "FailureThreshold": 10,
-        "OpenPeriodSeconds": 30,
-        "FailureWindowSeconds": 60
-      },
-      "Targets": [
-        {
-          "Url": "https://grpc.example.invalid:50051",
-          "Weight": 1,
-          "HealthCheck": {
-            "Type": "grpc",               // gRPC health check
-            "Path": "/grpc.health.v1.Health/Check",
-            "IntervalSeconds": 10
-          }
         }
       ]
     }
@@ -265,103 +249,60 @@ This file contains **route-specific configuration**. All sensitive settings are 
 }
 ```
 
-### 🔄 Circuit Breaker Behavior
+### 📄 Legacy .env Configuration
 
-The circuit breaker now features smarter failure detection:
+> Note: `.env` configuration is maintained for backward compatibility. The `config.json` method is preferred for new deployments.
 
-1. **Failure Counting**:
-   - Only counts failures within a configurable time window
-   - Resets count if failures are too far apart
-   - Ignores client errors (4xx responses)
-   - Only considers server errors (5xx) and connection failures
+#### 🔐 Credentials
+| Key | Description | Default |
+|-----|-------------|---------|
+| `KEY` | API key for remote blacklist URL lookup | *(optional)* |
+| `TOKEN` | API token for remote API auth | *(optional)* |
 
-2. **Success Handling**:
-   - Any successful request resets the failure count
-   - Helps prevent unnecessary circuit opening
+#### 🔒 TLS
+| Key | Description | Default |
+|-----|-------------|---------|
+| `SSL_CERT_PATH` | Path to TLS certificate file | *(optional)* |
+| `SSL_CERT_PASSWORD` | Password for the certificate | *(optional)* |
 
-3. **Configuration**:
-   - `FailureThreshold`: Number of failures needed to open (default: 10)
-   - `OpenPeriodSeconds`: How long circuit stays open (default: 30)
-   - `FailureWindowSeconds`: Time window for counting failures (default: 60)
-
-4. **Recovery**:
-   - Circuit closes automatically after `OpenPeriodSeconds`
-   - Successful requests keep circuit closed
-   - Gradual recovery with retry policy
-
----
-
-## 🧠 Redis Keys
-
-| Redis Key | Purpose |
-|-----------|---------|
-| `CLIENT:req:total:{ip}` | All requests from IP |
-| `CLIENT:req:blocked:{ip}` | Blocked requests from IP |
-| `CLIENT:req:allow:{ip}` | IP is trusted even if matching blacklist |
-| `CLIENT:urls:whitelist` | Known good URLs |
-| `CLIENT:urls:blacklist` | Known bad URLs |
-| `CLIENT:config:mode` | Current operational mode |
-| `ratelimit:{ip}:{minute}` | Global rate limit bucket per IP |
-| `ratelimit:ip:{ip}:{minute}` | Per-IP general bucket |
-| `ratelimit:{ip}:{path}:{minute}` | Per-route rate bucket |
-
-> Prefixes (`CLIENT:` and `ratelimit:`) are configurable in `.env`.
-
----
-
-## 🧾 .env Configuration
-
-### 🔐 Credentials
-
-| Key | Description |
-|-----|-------------|
-| `KEY` | API key for remote blacklist URL lookup |
-| `TOKEN` | API token for remote API auth |
-
-### 🔐 TLS Configuration
-
-#### Config.json Method (Recommended)
-- Configure TLS in `config.json` using base64-encoded certificates:
-```json
-{
-  "Tls": {
-    "CertificateBase64": "base64-encoded-cert-data",
-    "CertificatePassword": "your-cert-password"
-  }
-}
-```
-
-#### Legacy .env Method
-| Key | Description |
-|-----|-------------|
-| `SSL_CERT_PATH` | Path to TLS certificate file (legacy support) |
-| `SSL_CERT_PASSWORD` | Password for the certificate |
-
-> Note: The `config.json` method is preferred for cloud deployments and container environments. The `.env` file method is maintained for backward compatibility.
-
-### ☁️ Redis
-
+#### ☁️ Redis
 | Key | Description | Default |
 |-----|-------------|---------|
 | `REDIS_CONNECTION` | Redis connection string | *(required)* |
 | `REDIS_CLIENT_PREFIX` | Prefix for proxy Redis keys | `CLIENT:` |
 | `REDIS_RATELIMIT_PREFIX` | Prefix for rate limiting keys | `ratelimit:` |
 
-### 🚫 Blocking
-
+#### 🚫 Blocking
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `BLOCK_THRESHOLD` | `double` | `0.5` | If credibility ≥ this, allow IP |
 | `BLOCK_HARD_THRESHOLD` | `double` | `0.2` | Below this → block even if URL is clean |
 
-### 🚦 Rate Limiting
-
+#### 🚦 Rate Limiting
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `RATE_LIMIT_ENABLED` | `bool` | `true` | Enable/disable all rate limiting |
 | `RATE_LIMIT_GLOBAL_PER_MINUTE` | `int` | `100` | Max requests per IP across all paths |
 | `RATE_LIMIT_PER_IP_PER_MINUTE` | `int` | `200` | Max requests per IP (independent of route) |
-| *config.json* → `RateLimitPerMinute` | `int?` | *per route* | Per-IP limit for each route |
+
+### 🔄 Hot Reloading
+
+- ✅ `config.json` is automatically reloaded when changed
+- ✅ TLS certificates are hot-reloaded when modified
+- ✅ No service restart required for configuration updates
+
+### 🏗️ Deployment Considerations
+
+#### Cloud-Native Deployments (Recommended)
+- Use `config.json` for all configuration
+- Store certificates as base64 strings in configuration
+- Utilize container secrets management
+- Enable horizontal scaling
+
+#### Traditional Deployments
+- Can use `.env` file for configuration
+- Support for file-based certificates
+- Maintains compatibility with existing setups
 
 ## Environment Variables
 
