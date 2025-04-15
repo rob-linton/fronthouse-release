@@ -70,7 +70,9 @@
 
 ### 🔒 Security & TLS
 
-- ✅ **TLS termination** via cert path + password from `.env`
+- ✅ **TLS termination** via:
+  - Base64-encoded certificate in `config.json`
+  - Legacy support: cert file path + password from `.env`
 - ✅ **mTLS support**:
   - Each route can specify a client certificate
   - Certificates are hot-reloaded on change
@@ -185,6 +187,10 @@ This file contains **route-specific configuration**. All sensitive settings are 
 
 ```json
 {
+  "Tls": {
+    "CertificateBase64": "base64-encoded-cert-data", // Optional: Load certificate from base64 string
+    "CertificatePassword": "your-cert-password"      // Required if using base64 certificate
+  },
   "Routes": [
     {
       "PathRegex": "^/api",
@@ -312,12 +318,26 @@ The circuit breaker now features smarter failure detection:
 | `KEY` | API key for remote blacklist URL lookup |
 | `TOKEN` | API token for remote API auth |
 
-### 🔐 TLS
+### 🔐 TLS Configuration
 
+#### Config.json Method (Recommended)
+- Configure TLS in `config.json` using base64-encoded certificates:
+```json
+{
+  "Tls": {
+    "CertificateBase64": "base64-encoded-cert-data",
+    "CertificatePassword": "your-cert-password"
+  }
+}
+```
+
+#### Legacy .env Method
 | Key | Description |
 |-----|-------------|
-| `SSL_CERT_PATH` | Path to TLS certificate file |
+| `SSL_CERT_PATH` | Path to TLS certificate file (legacy support) |
 | `SSL_CERT_PASSWORD` | Password for the certificate |
+
+> Note: The `config.json` method is preferred for cloud deployments and container environments. The `.env` file method is maintained for backward compatibility.
 
 ### ☁️ Redis
 

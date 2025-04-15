@@ -2,6 +2,7 @@
 using StackExchange.Redis;
 using System.Net.Sockets;
 using FrontHouse.Common;
+using System.Security.Cryptography.X509Certificates;
 
 public class ProxyConfig
 {
@@ -9,17 +10,21 @@ public class ProxyConfig
 	{
 		Routes = new List<ProxyRoute>();
 		Redis = new RedisConfig();
-		SslCertPath = string.Empty;
-		SslCertPassword = string.Empty;
+		Tls = new TlsConfig();
 	}
 
 	public static ProxyConfig? Current { get; private set; }
 	public List<ProxyRoute> Routes { get; set; }
-	public string SslCertPath { get; set; }
-	public string SslCertPassword { get; set; }
-
+	public TlsConfig Tls { get; set; }
 	public static IConnectionMultiplexer? RedisConnection { get; private set; }
 	public RedisConfig Redis { get; set; }
+
+	// For backward compatibility with .env file configuration
+	[JsonIgnore]
+	public string SslCertPath { get; set; } = string.Empty;
+
+	[JsonIgnore]
+	public string SslCertPassword { get; set; } = string.Empty;
 
 	public static ProxyConfig Load(string path = "config.json")
 	{
@@ -29,14 +34,20 @@ public class ProxyConfig
 		var config = new ProxyConfig
 		{
 			Routes = doc?.Routes ?? new List<ProxyRoute>(),
-			SslCertPath = EnvHelper.Require("SSL_CERT_PATH"),
-			SslCertPassword = EnvHelper.Require("SSL_CERT_PASSWORD"),
+			Tls = doc?.Tls ?? new TlsConfig(),
 			Redis = new RedisConfig
 			{
 				ConnectionString = EnvHelper.Require("REDIS_CONNECTION"),
 				RateLimitPrefix = EnvHelper.Get("REDIS_CLIENT_PREFIX", "CLIENT:") + EnvHelper.Get("REDIS_RATELIMITPREFIX", "ratelimit:")
 			}
 		};
+
+		// If no base64 certificate in config.json, try environment variables
+		if (string.IsNullOrEmpty(config.Tls.CertificateBase64))
+		{
+			config.SslCertPath = EnvHelper.Get("SSL_CERT_PATH", string.Empty);
+			config.SslCertPassword = EnvHelper.Get("SSL_CERT_PASSWORD", string.Empty);
+		}
 
 		RedisConnection = RedisConnectionFactory.GetConnection(config.Redis.ConnectionString);
 
@@ -47,6 +58,38 @@ public class ProxyConfig
 
 		Current = config;
 		return config;
+	}
+
+	public X509Certificate2? GetServerCertificate()
+	{
+		// First try base64 certificate from config.json
+		if (!string.IsNullOrEmpty(Tls.CertificateBase64))
+		{
+			try
+			{
+				var certBytes = Convert.FromBase64String(Tls.CertificateBase64);
+				return new X509Certificate2(certBytes, Tls.CertificatePassword);
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"Failed to load base64 certificate: {ex.Message}");
+			}
+		}
+		
+		// Fall back to file-based certificate from environment variables
+		if (!string.IsNullOrEmpty(SslCertPath))
+		{
+			try
+			{
+				return new X509Certificate2(SslCertPath, SslCertPassword);
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"Failed to load certificate file: {ex.Message}");
+			}
+		}
+
+		return null;
 	}
 
 	public static void WatchConfig(string path = "config.json")
