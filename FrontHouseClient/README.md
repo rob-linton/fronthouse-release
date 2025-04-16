@@ -62,9 +62,6 @@
   - Ignores client errors (4xx)
   - Only counts server errors (5xx)
 - 🔁 **Retry policy** with configurable delay and attempt count
-- 🛠️ **URL Path Handling**:
-  - `PreserveRequestPath`: Keep original request path when forwarding (default: false)
-  - `PreserveQueryString`: Maintain query parameters when forwarding (default: true)
 
 ---
 
