@@ -10,40 +10,35 @@ app.MapGet("/{repo}.git/info/refs", async (HttpContext ctx, string repo) =>
 	var service = ctx.Request.Query["service"];
 	var allRefs = InMemoryGitRepoStore.Instance.GetAllRefs();
 
-	if (service == "git-receive-pack")
-	{
-		ctx.Response.ContentType = "application/x-git-receive-pack-advertisement";
-		var response = new MemoryStream();
-		await WritePacketLine(response, "# service=git-receive-pack\n");
-		await WriteFlushPacket(response);
-
-		if (allRefs.TryGetValue("refs/heads/master", out var sha))
-		{
-			await WritePacketLine(response, $"{sha} refs/heads/master\0report-status delete-refs side-band-64k\n");
-		}
-		else
-		{
-			await WritePacketLine(response, $"0000000000000000000000000000000000000000 refs/heads/master\0report-status delete-refs side-band-64k\n");
-		}
-
-		await WriteFlushPacket(response);
-		await ctx.Response.Body.WriteAsync(response.ToArray());
-	}
-	else if (service == "git-upload-pack")
+	if (service == "git-upload-pack")
 	{
 		ctx.Response.ContentType = "application/x-git-upload-pack-advertisement";
 		var response = new MemoryStream();
 		await WritePacketLine(response, "# service=git-upload-pack\n");
 		await WriteFlushPacket(response);
 
-		if (allRefs.TryGetValue("refs/heads/master", out var sha))
+		// Only advertise valid refs (non-zero) for upload-pack
+		if (allRefs.TryGetValue("refs/heads/master", out var sha) &&
+			sha != "0000000000000000000000000000000000000000")
 		{
 			await WritePacketLine(response, $"{sha} refs/heads/master\0multi_ack_detailed side-band-64k thin-pack\n");
 		}
-		else
-		{
-			await WritePacketLine(response, $"0000000000000000000000000000000000000000 refs/heads/master\0multi_ack_detailed side-band-64k thin-pack\n");
-		}
+
+		await WriteFlushPacket(response);
+		await ctx.Response.Body.WriteAsync(response.ToArray());
+	}
+	else if (service == "git-receive-pack")
+	{
+		ctx.Response.ContentType = "application/x-git-receive-pack-advertisement";
+		var response = new MemoryStream();
+		await WritePacketLine(response, "# service=git-receive-pack\n");
+		await WriteFlushPacket(response);
+
+		var sha = allRefs.TryGetValue("refs/heads/master", out var refSha)
+			? refSha
+			: "0000000000000000000000000000000000000000";
+
+		await WritePacketLine(response, $"{sha} refs/heads/master\0report-status delete-refs side-band-64k\n");
 
 		await WriteFlushPacket(response);
 		await ctx.Response.Body.WriteAsync(response.ToArray());
@@ -91,7 +86,6 @@ app.MapPost("/{repo}.git/git-receive-pack", async (HttpContext ctx, string repo)
 	}
 
 	var response = new MemoryStream();
-	await WritePacketLine(response, "NAK\n"); // Important fix!
 	await WriteSidebandPacket(response, 1, "unpack ok\n");
 	await WriteSidebandPacket(response, 1, $"ok {refName}\n");
 	await WriteFlushPacket(response);
