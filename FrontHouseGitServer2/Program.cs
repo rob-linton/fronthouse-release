@@ -17,7 +17,6 @@ app.MapGet("/{repo}.git/info/refs", async (HttpContext ctx, string repo) =>
 		await WritePacketLine(response, "# service=git-upload-pack\n");
 		await WriteFlushPacket(response);
 
-		// Only advertise valid refs (non-zero) for upload-pack
 		if (allRefs.TryGetValue("refs/heads/master", out var sha) &&
 			sha != "0000000000000000000000000000000000000000")
 		{
@@ -86,10 +85,30 @@ app.MapPost("/{repo}.git/git-receive-pack", async (HttpContext ctx, string repo)
 	}
 
 	var response = new MemoryStream();
-	await WriteSidebandPacket(response, 1, "unpack ok\n");
-	await WriteSidebandPacket(response, 1, $"ok {refName}\n");
+
+	// Write "unpack ok" as a pkt-line, then wrap it in side-band
+	using (var inner = new MemoryStream())
+	{
+		await WritePacketLine(inner, "unpack ok\n");
+		await WriteSidebandPacket(response, 1, inner.ToArray());
+			// await WriteSidebandPacket(response, 1, "unpack ok\n");
+	}
+
+	using (var inner = new MemoryStream())
+	{
+		await WritePacketLine(inner, $"ok {refName}\n");
+		await WriteSidebandPacket(response, 1, inner.ToArray());
+	}
+
+	using (var inner = new MemoryStream())
+	{
+		await WritePacketLine(inner, "0000\n");
+		await WriteSidebandPacket(response, 1, inner.ToArray());
+	}
+
 	await WriteFlushPacket(response);
-	await ctx.Response.Body.WriteAsync(response.ToArray());
+	byte[] t = response.ToArray();
+	await ctx.Response.Body.WriteAsync(t);
 });
 
 app.MapPost("/{repo}.git/git-upload-pack", async (HttpContext ctx, string repo) =>
@@ -126,9 +145,9 @@ static async Task WriteFlushPacket(Stream stream)
 	await stream.WriteAsync(Encoding.ASCII.GetBytes("0000"));
 }
 
-static async Task WriteSidebandPacket(Stream stream, byte band, string content)
+static async Task WriteSidebandPacket(Stream stream, byte band, byte[] contentBytes)
 {
-	var contentBytes = Encoding.UTF8.GetBytes(content);
+	//var contentBytes = Encoding.UTF8.GetBytes(content);
 	var packet = new byte[contentBytes.Length + 1];
 	packet[0] = band;
 	Buffer.BlockCopy(contentBytes, 0, packet, 1, contentBytes.Length);
