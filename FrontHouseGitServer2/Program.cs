@@ -23,7 +23,7 @@ app.MapGet("/{repo}.git/info/refs", async (HttpContext ctx, string repo) =>
 		}
 		else
 		{
-			await WriteFlushPacket(response);
+			await WritePacketLine(response, $"0000000000000000000000000000000000000000 refs/heads/master\0report-status delete-refs side-band-64k\n");
 		}
 
 		await WriteFlushPacket(response);
@@ -42,8 +42,7 @@ app.MapGet("/{repo}.git/info/refs", async (HttpContext ctx, string repo) =>
 		}
 		else
 		{
-			// Avoid advertising zero SHA
-			await WriteFlushPacket(response);
+			await WritePacketLine(response, $"0000000000000000000000000000000000000000 refs/heads/master\0multi_ack_detailed side-band-64k thin-pack\n");
 		}
 
 		await WriteFlushPacket(response);
@@ -92,6 +91,7 @@ app.MapPost("/{repo}.git/git-receive-pack", async (HttpContext ctx, string repo)
 	}
 
 	var response = new MemoryStream();
+	await WritePacketLine(response, "NAK\n"); // Important fix!
 	await WriteSidebandPacket(response, 1, "unpack ok\n");
 	await WriteSidebandPacket(response, 1, $"ok {refName}\n");
 	await WriteFlushPacket(response);
