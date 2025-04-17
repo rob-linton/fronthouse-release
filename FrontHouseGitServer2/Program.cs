@@ -5,11 +5,6 @@ using Microsoft.Extensions.Hosting;
 
 var app = WebApplication.Create();
 
-var gitRoot = Path.Combine(Directory.GetCurrentDirectory(), ".gitstore");
-Directory.CreateDirectory(gitRoot);
-Directory.CreateDirectory(Path.Combine(gitRoot, "refs", "heads"));
-Directory.CreateDirectory(Path.Combine(gitRoot, "objects"));
-
 app.MapGet("/{repo}.git/info/refs", async (HttpContext ctx, string repo) =>
 {
 	var service = ctx.Request.Query["service"];
@@ -21,11 +16,16 @@ app.MapGet("/{repo}.git/info/refs", async (HttpContext ctx, string repo) =>
 		var response = new MemoryStream();
 		await WritePacketLine(response, "# service=git-receive-pack\n");
 		await WriteFlushPacket(response);
-		foreach (var entry in allRefs)
+
+		if (allRefs.TryGetValue("refs/heads/master", out var sha))
 		{
-			await WritePacketLine(response, $"{entry.Value} {entry.Key}\0report-status delete-refs side-band-64k\n");
-			break;
+			await WritePacketLine(response, $"{sha} refs/heads/master\0report-status delete-refs side-band-64k\n");
 		}
+		else
+		{
+			await WriteFlushPacket(response);
+		}
+
 		await WriteFlushPacket(response);
 		await ctx.Response.Body.WriteAsync(response.ToArray());
 	}
@@ -35,11 +35,17 @@ app.MapGet("/{repo}.git/info/refs", async (HttpContext ctx, string repo) =>
 		var response = new MemoryStream();
 		await WritePacketLine(response, "# service=git-upload-pack\n");
 		await WriteFlushPacket(response);
-		foreach (var entry in allRefs)
+
+		if (allRefs.TryGetValue("refs/heads/master", out var sha))
 		{
-			await WritePacketLine(response, $"{entry.Value} {entry.Key}\0multi_ack_detailed side-band-64k thin-pack\n");
-			break;
+			await WritePacketLine(response, $"{sha} refs/heads/master\0multi_ack_detailed side-band-64k thin-pack\n");
 		}
+		else
+		{
+			// Avoid advertising zero SHA
+			await WriteFlushPacket(response);
+		}
+
 		await WriteFlushPacket(response);
 		await ctx.Response.Body.WriteAsync(response.ToArray());
 	}
@@ -64,8 +70,9 @@ app.MapPost("/{repo}.git/git-receive-pack", async (HttpContext ctx, string repo)
 	{
 		var lenBytes = new byte[4];
 		buffer.Read(lenBytes, 0, 4);
-		var lenStr = Encoding.ASCII.GetString(lenBytes);
-		if (int.TryParse(lenStr, System.Globalization.NumberStyles.HexNumber, null, out var len) && len > 4)
+		var len = Convert.ToInt32(Encoding.ASCII.GetString(lenBytes), 16);
+
+		if (len > 4)
 		{
 			var lineBytes = new byte[len - 4];
 			buffer.Read(lineBytes, 0, lineBytes.Length);
@@ -82,36 +89,28 @@ app.MapPost("/{repo}.git/git-receive-pack", async (HttpContext ctx, string repo)
 	if (refName != null && newSha != null)
 	{
 		InMemoryGitRepoStore.Instance.SetRef(refName, newSha);
-		var path = Path.Combine(gitRoot, refName.Replace("/", Path.DirectorySeparatorChar.ToString()));
-		var dir = Path.GetDirectoryName(path);
-		if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-		File.WriteAllText(path, newSha);
 	}
 
 	var response = new MemoryStream();
-	await response.WriteAsync(BuildSidebandPktLine("unpack ok\n"));
-	if (refName != null)
-		await response.WriteAsync(BuildSidebandPktLine($"ok {refName}\n"));
-	await response.WriteAsync(Encoding.ASCII.GetBytes("0000"));
+	await WriteSidebandPacket(response, 1, "unpack ok\n");
+	await WriteSidebandPacket(response, 1, $"ok {refName}\n");
+	await WriteFlushPacket(response);
 	await ctx.Response.Body.WriteAsync(response.ToArray());
 });
 
 app.MapPost("/{repo}.git/git-upload-pack", async (HttpContext ctx, string repo) =>
 {
 	ctx.Response.ContentType = "application/x-git-upload-pack-result";
+	var gitRepo = new InMemoryGitRepo();
 	var response = new MemoryStream();
 	await WritePacketLine(response, "NAK\n");
 
-	var sha = InMemoryGitRepoStore.Instance.GetAllRefs().Values.FirstOrDefault();
-	if (sha != null)
-	{
-		var fakeCommit = new InMemoryGitRepo().PackFile;
-		var packet = new byte[fakeCommit.Length + 1];
-		packet[0] = 1;
-		Buffer.BlockCopy(fakeCommit, 0, packet, 1, fakeCommit.Length);
-		await WriteRawSidebandPacket(response, packet);
-	}
+	var pack = gitRepo.PackFile;
+	var packet = new byte[pack.Length + 1];
+	packet[0] = 1;
+	Buffer.BlockCopy(pack, 0, packet, 1, pack.Length);
 
+	await WriteRawSidebandPacket(response, packet);
 	await WriteFlushPacket(response);
 	await ctx.Response.Body.WriteAsync(response.ToArray());
 });
@@ -119,7 +118,6 @@ app.MapPost("/{repo}.git/git-upload-pack", async (HttpContext ctx, string repo) 
 app.Run("http://localhost:5000");
 
 // --- Helpers ---
-
 static async Task WritePacketLine(Stream stream, string line)
 {
 	var content = Encoding.UTF8.GetBytes(line);
@@ -134,6 +132,18 @@ static async Task WriteFlushPacket(Stream stream)
 	await stream.WriteAsync(Encoding.ASCII.GetBytes("0000"));
 }
 
+static async Task WriteSidebandPacket(Stream stream, byte band, string content)
+{
+	var contentBytes = Encoding.UTF8.GetBytes(content);
+	var packet = new byte[contentBytes.Length + 1];
+	packet[0] = band;
+	Buffer.BlockCopy(contentBytes, 0, packet, 1, contentBytes.Length);
+	var length = packet.Length + 4;
+	var lengthStr = length.ToString("x4");
+	await stream.WriteAsync(Encoding.ASCII.GetBytes(lengthStr));
+	await stream.WriteAsync(packet);
+}
+
 static async Task WriteRawSidebandPacket(Stream stream, byte[] packet)
 {
 	var length = packet.Length + 4;
@@ -142,20 +152,7 @@ static async Task WriteRawSidebandPacket(Stream stream, byte[] packet)
 	await stream.WriteAsync(packet);
 }
 
-static byte[] BuildSidebandPktLine(string line)
-{
-	var payload = Encoding.UTF8.GetBytes(line);
-	var totalLength = payload.Length + 1 + 4;
-	var lenStr = totalLength.ToString("x4");
-	var pkt = new byte[totalLength];
-	Encoding.ASCII.GetBytes(lenStr).CopyTo(pkt, 0);
-	pkt[4] = 1; // side-band channel 1
-	Buffer.BlockCopy(payload, 0, pkt, 5, payload.Length);
-	return pkt;
-}
-
-// --- Repo Classes ---
-
+// --- Git Repo Mock ---
 class InMemoryGitRepo
 {
 	public byte[] PackFile { get; private set; }
@@ -183,10 +180,7 @@ class InMemoryGitRepoStore
 {
 	private static readonly Lazy<InMemoryGitRepoStore> _instance = new(() => new InMemoryGitRepoStore());
 	public static InMemoryGitRepoStore Instance => _instance.Value;
-
 	private readonly Dictionary<string, string> _refs = new();
-
 	public void SetRef(string name, string sha) => _refs[name] = sha;
-
 	public Dictionary<string, string> GetAllRefs() => new(_refs);
 }
