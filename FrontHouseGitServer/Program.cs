@@ -52,6 +52,7 @@ app.MapGet("/{org}/info/refs", async (HttpContext ctx, string org) =>
 	string headSha = "0123456789abcdef0123456789abcdef01234567"; // Fake HEAD commit
 	string refName = "refs/heads/main";
 	string capabilities = "report-status delete-refs side-band-64k ofs-delta";
+	//string capabilities = "report-status delete-refs ofs-delta";
 
 	await WritePacketLine(response, $"{headSha} {refName}\0{capabilities}\n");
 
@@ -83,6 +84,7 @@ app.MapGet("/info/refs", async (HttpContext ctx) =>
 	string headSha = "0123456789abcdef0123456789abcdef01234567"; // Fake HEAD commit
 	string refName = "refs/heads/main";
 	string capabilities = "report-status delete-refs side-band-64k ofs-delta";
+	//string capabilities = "report-status delete-refs ofs-delta";
 
 	await WritePacketLine(response, $"{headSha} {refName}\0{capabilities}\n");
 
@@ -145,7 +147,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			if (!ctx.Request.Headers.TryGetValue("X-Access-Token", out var accessToken))
 			{
 				ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-				await ctx.Response.WriteAsync("Missing X-Access-Token header.");
+				await ctx.Response.WriteAsync("Invalid token.");
 				return;
 			}
 
@@ -161,7 +163,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			// Generate a new token
 			storedToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 			Console.WriteLine($"[Token] Generated token for '{tenantId}': {storedToken}");
-
+/*
 			// Store the token in the new folder
 			var tokenPutRequest = new PutObjectRequest
 			{
@@ -170,6 +172,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 				ContentBody = storedToken
 			};
 			await s3Client.PutObjectAsync(tokenPutRequest);
+*/
 		}
 
 		// Proceed with the existing logic
@@ -177,30 +180,50 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		Directory.CreateDirectory("/tmp");
 		using var fs = new FileStream(tempPath, FileMode.Create);
 		await ctx.Request.Body.CopyToAsync(fs);
+		
+		// added rjl
+		await fs.FlushAsync();
+		fs.Close();
 
 		Console.WriteLine($"[Push] Received pack from '{tenantId}' at '{tempPath}'");
+
+		// ----------------------------------------------------------------------------------------
+		// debugging
+		// Ensure the response logic is retained
+		ctx.Response.ContentType = "application/x-git-receive-pack-result";
+
+		var stream = new MemoryStream();
+		await WritePacketLine(stream, "unpack ok\n");
+		await WritePacketLine(stream, "ok refs/heads/main\n"); // match your ref
+		await WriteFlushPacket(stream);
+
+		await ctx.Response.Body.WriteAsync(stream.ToArray());
+
+		return;
+		// ----------------------------------------------------------------------------------------
 
 		// Unpack and inspect the contents
 		var unpackDir = Path.Combine("/tmp", $"{tenantId}-repo");
 		Directory.CreateDirectory(unpackDir);
 
-		var psi = new ProcessStartInfo("git", $"init --bare {unpackDir}")
+		// Initialize a bare repository
+		var initProcess = new ProcessStartInfo("git", $"init --bare {unpackDir}")
 		{
 			RedirectStandardOutput = true,
-			RedirectStandardError = true
+			RedirectStandardError = true,
+			UseShellExecute = false
 		};
-		Process.Start(psi)?.WaitForExit();
+		Process.Start(initProcess)?.WaitForExit();
 
-		var unpack = new ProcessStartInfo("git", $"unpack-objects -r < {tempPath}")
+		// Unpack objects
+		var unpackProcess = new ProcessStartInfo("git", $"unpack-objects -r < {tempPath}")
 		{
 			WorkingDirectory = unpackDir,
-			FileName = "/bin/bash",
-			Arguments = $"-c \"git unpack-objects -r < {tempPath}\"",
 			RedirectStandardOutput = true,
-			RedirectStandardError = true
+			RedirectStandardError = true,
+			UseShellExecute = false
 		};
-		var proc = Process.Start(unpack);
-		proc?.WaitForExit();
+		Process.Start(unpackProcess)?.WaitForExit();
 
 		Console.WriteLine($"[Push] Unpacked pack file for '{tenantId}'");
 
@@ -229,12 +252,8 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		// Ensure the response logic is retained
 		ctx.Response.ContentType = "application/x-git-upload-pack-advertisement";
-
 		var response = new MemoryStream();
-		await WritePacketLine(response, "# service=git-upload-pack\n");
 		await WriteFlushPacket(response);
-
-		// In real implementation, you'd then write actual refs here
 		await ctx.Response.Body.WriteAsync(response.ToArray());
 	}
 	catch (Exception ex)
