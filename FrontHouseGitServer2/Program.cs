@@ -10,6 +10,7 @@ using Amazon.S3;
 using Amazon.S3.Model;
 using System.Net.Http;
 using DotNetEnv;
+using FrontHouseGitServer2;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRouting();
@@ -34,16 +35,17 @@ app.MapGet("/{repo}/info/refs", async (HttpContext ctx, string repo) =>
 
 	if (service == "git-upload-pack")
 	{
+		
 		ctx.Response.ContentType = "application/x-git-upload-pack-advertisement";
 		var response = new MemoryStream();
 		await WritePacketLine(response, "# service=git-upload-pack\n");
 		await WriteFlushPacket(response);
 
-		//if (allRefs.TryGetValue("refs/heads/master", out var sha) &&
-		//	sha != "0000000000000000000000000000000000000000")
-		//{
-		//	await WritePacketLine(response, $"{sha} refs/heads/master\0multi_ack_detailed side-band-64k thin-pack\n");
-		//}
+		if (allRefs.TryGetValue($"refs/heads/{repo}", out var sha) &&
+			sha != "0000000000000000000000000000000000000000") 
+		{
+			await WritePacketLine(response, $"{sha} refs/heads/{repo}\0multi_ack_detailed side-band-64k thin-pack\n");
+		}
 
 		await WriteFlushPacket(response);
 		await ctx.Response.Body.WriteAsync(response.ToArray());
@@ -55,11 +57,11 @@ app.MapGet("/{repo}/info/refs", async (HttpContext ctx, string repo) =>
 		await WritePacketLine(response, "# service=git-receive-pack\n");
 		await WriteFlushPacket(response);
 
-		var sha = allRefs.TryGetValue("refs/heads/master", out var refSha)
+		var sha = allRefs.TryGetValue("refs/heads/{repo}", out var refSha)
 			? refSha
 			: "0000000000000000000000000000000000000000";
 
-		await WritePacketLine(response, $"{sha} refs/heads/master\0report-status delete-refs side-band-64k\n");
+		await WritePacketLine(response, $"{sha} refs/heads/{repo}\0report-status delete-refs side-band-64k\n");
 
 		await WriteFlushPacket(response);
 		await ctx.Response.Body.WriteAsync(response.ToArray());
@@ -147,14 +149,17 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		Directory.CreateDirectory("/tmp");
 		using var fs = new FileStream(tempPath, FileMode.Create);
 
-		using var buffer = new MemoryStream();
+		var buffer = new MemoryStream();
 		await ctx.Request.Body.CopyToAsync(buffer);
+
+		buffer = Helper.ExtractPackFromBuffer(buffer);
 
 		//await ctx.Request.Body.CopyToAsync(fs);
 		buffer.Position = 0;
 		await buffer.CopyToAsync(fs);
 		await fs.FlushAsync();
 		fs.Close();
+
 
 		Console.WriteLine($"[Push] Received pack from '{tenantId}' at '{tempPath}'");
 
@@ -182,6 +187,14 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		Process.Start(unpackProcess)?.WaitForExit();
 
 		Console.WriteLine($"[Push] Unpacked pack file for '{tenantId}'");
+
+		//
+		// delete the pack file
+		try
+		{
+			//File.Delete(tempPath);
+		}
+		catch { }
 
 		// Additional logic for handling unpacked objects can be added here
 
@@ -213,9 +226,11 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			}
 		}
 
+		buffer.Dispose();
+		
 		if (refName != null && newSha != null)
 		{
-			InMemoryGitRepoStore.Instance.SetRef(refName, newSha);
+			InMemoryGitRepoStore.Instance.SetRef(tenantId, newSha);
 		}
 
 		var response = new MemoryStream();
@@ -236,7 +251,8 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		using (var inner = new MemoryStream())
 		{
-			await WritePacketLine(inner, "0000\n");
+			//await WritePacketLine(inner, "0000\n");
+			await WriteFlushPacket(inner);
 			await WriteSidebandPacket(response, 1, inner.ToArray());
 		}
 
@@ -252,6 +268,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		return;
 	}
 });
+
 
 app.MapPost("/{repo}.git/git-upload-pack", async (HttpContext ctx, string repo) =>
 {
@@ -339,3 +356,5 @@ class InMemoryGitRepoStore
 	public void SetRef(string name, string sha) => _refs[name] = sha;
 	public Dictionary<string, string> GetAllRefs() => new(_refs);
 }
+
+
