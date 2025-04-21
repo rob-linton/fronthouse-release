@@ -221,7 +221,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		}
 		catch { }
 
-		// Additional logic for handling unpacked objects can be added here
+		
 
 		ctx.Response.ContentType = "application/x-git-receive-pack-result";
 
@@ -258,6 +258,21 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		{
 			InMemoryGitRepoStore.Instance.SetRef(tenantId, newSha);
 		}
+
+		if (refName != null && newSha != null && refName.StartsWith("refs/heads/"))
+		{
+			string refPath = Path.Combine(unpackDir, refName.Replace('/', Path.DirectorySeparatorChar));
+			Directory.CreateDirectory(Path.GetDirectoryName(refPath)!);
+			await File.WriteAllTextAsync(refPath, newSha + "\n");
+
+			Console.WriteLine($"[Git] Updated ref '{refName}' to {newSha}");
+		}
+
+		// --
+		// Additional logic for handling unpacked objects can be added here
+		// ---------------------------------------------------------------------------
+		string configJson = await Helper.ExtractConfigJsonWithGit(unpackDir);
+		// ---------------------------------------------------------------------------
 
 		var response = new MemoryStream();
 

@@ -1,9 +1,44 @@
-﻿using System.Text;
+﻿using System.Diagnostics;
+using System.Text;
 
 namespace FrontHouseGitServer2
 {
 	public class Helper
 	{
+		public static async Task<string?> ExtractConfigJsonWithGit(string repoPath)
+		{
+			var process = new Process
+			{
+				StartInfo = new ProcessStartInfo
+				{
+					FileName = "git",
+					Arguments = "show refs/heads/master:config.json",
+					WorkingDirectory = repoPath,
+					RedirectStandardOutput = true,
+					RedirectStandardError = true,
+					UseShellExecute = false
+				}
+			};
+
+			process.Start();
+
+			string output = await process.StandardOutput.ReadToEndAsync();
+			string error = await process.StandardError.ReadToEndAsync();
+
+			process.WaitForExit();
+
+			if (process.ExitCode == 0)
+			{
+				Console.WriteLine("[Git] config.json extracted successfully.");
+				return output;
+			}
+			else
+			{
+				Console.WriteLine($"[Git] Failed to extract config.json. Error:\n{error}");
+				return null;
+			}
+		}
+
 		public static MemoryStream ExtractPackFromBuffer(Stream buffer)
 		{
 			buffer.Position = 0;
