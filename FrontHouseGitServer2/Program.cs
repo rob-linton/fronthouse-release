@@ -106,7 +106,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		};
 
 		bool folderExists = true;
-		string storedToken = null;
+		string storedToken = string.Empty;
 
 		try
 		{
@@ -229,7 +229,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		//await ctx.Request.Body.CopyToAsync(buffer);
 		//buffer.Position = 0;
 
-		string refName = null, newSha = null;
+		string refName = string.Empty, newSha = string.Empty;
 
 		if (fullBuffer.Length >= 4)
 		{
@@ -245,8 +245,8 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 				var parts = line.Split(' ');
 				if (parts.Length >= 3)
 				{
-					newSha = parts[1];
-					refName = parts[2].Split('\0')[0];
+					newSha = parts[1] ?? string.Empty;
+					refName = parts[2].Split('\0')[0] ?? string.Empty;
 				}
 			}
 		}
@@ -254,12 +254,12 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		fullBuffer.Dispose();
 		buffer.Dispose();
 
-		if (refName != null && newSha != null)
+		if (!string.IsNullOrEmpty(refName) && !string.IsNullOrEmpty(newSha))
 		{
 			InMemoryGitRepoStore.Instance.SetRef(tenantId, newSha);
 		}
 
-		if (refName != null && newSha != null && refName.StartsWith("refs/heads/"))
+		if (!string.IsNullOrEmpty(refName) && !string.IsNullOrEmpty(newSha) && refName.StartsWith("refs/heads/"))
 		{
 			string refPath = Path.Combine(unpackDir, refName.Replace('/', Path.DirectorySeparatorChar));
 			Directory.CreateDirectory(Path.GetDirectoryName(refPath)!);
@@ -271,7 +271,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		// --
 		// Additional logic for handling unpacked objects can be added here
 		// ---------------------------------------------------------------------------
-		string configJson = await Helper.ExtractConfigJsonWithGit(unpackDir);
+		string configJson = await Helper.ExtractConfigJsonWithGit(unpackDir) ?? string.Empty;
 		// ---------------------------------------------------------------------------
 
 		var response = new MemoryStream();
