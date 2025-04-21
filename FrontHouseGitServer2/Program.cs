@@ -180,15 +180,36 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		};
 		Process.Start(initProcess)?.WaitForExit();
 
-		// Unpack objects
-		var unpackProcess = new ProcessStartInfo("git", $"unpack-objects -r < {tempPath}")
+		using var inputStream = new FileStream(tempPath, FileMode.Open, FileAccess.Read);
+
+		var unpackProcess = new Process
 		{
-			WorkingDirectory = unpackDir,
-			RedirectStandardOutput = true,
-			RedirectStandardError = true,
-			UseShellExecute = false
+			StartInfo = new ProcessStartInfo
+			{
+				FileName = "git",
+				Arguments = "unpack-objects -r",
+				WorkingDirectory = unpackDir,
+				RedirectStandardInput = true,
+				RedirectStandardOutput = true,
+				RedirectStandardError = true,
+				UseShellExecute = false
+			}
 		};
-		Process.Start(unpackProcess)?.WaitForExit();
+
+		unpackProcess.Start();
+
+		// Pipe the pack file into stdin
+		await inputStream.CopyToAsync(unpackProcess.StandardInput.BaseStream);
+		unpackProcess.StandardInput.Close();
+
+		string stdout = await unpackProcess.StandardOutput.ReadToEndAsync();
+		string stderr = await unpackProcess.StandardError.ReadToEndAsync();
+
+		unpackProcess.WaitForExit();
+
+		Console.WriteLine($"[unpack stdout] {stdout}");
+		Console.WriteLine($"[unpack stderr] {stderr}");
+
 
 		Console.WriteLine($"[Push] Unpacked pack file for '{tenantId}'");
 
