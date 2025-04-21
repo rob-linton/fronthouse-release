@@ -39,11 +39,11 @@ app.MapGet("/{repo}/info/refs", async (HttpContext ctx, string repo) =>
 		await WritePacketLine(response, "# service=git-upload-pack\n");
 		await WriteFlushPacket(response);
 
-		if (allRefs.TryGetValue("refs/heads/master", out var sha) &&
-			sha != "0000000000000000000000000000000000000000")
-		{
-			await WritePacketLine(response, $"{sha} refs/heads/master\0multi_ack_detailed side-band-64k thin-pack\n");
-		}
+		//if (allRefs.TryGetValue("refs/heads/master", out var sha) &&
+		//	sha != "0000000000000000000000000000000000000000")
+		//{
+		//	await WritePacketLine(response, $"{sha} refs/heads/master\0multi_ack_detailed side-band-64k thin-pack\n");
+		//}
 
 		await WriteFlushPacket(response);
 		await ctx.Response.Body.WriteAsync(response.ToArray());
@@ -146,7 +146,13 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		var tempPath = Path.Combine("/tmp", $"{tenantId}-push.pack");
 		Directory.CreateDirectory("/tmp");
 		using var fs = new FileStream(tempPath, FileMode.Create);
-		await ctx.Request.Body.CopyToAsync(fs);
+
+		using var buffer = new MemoryStream();
+		await ctx.Request.Body.CopyToAsync(buffer);
+
+		//await ctx.Request.Body.CopyToAsync(fs);
+		buffer.Position = 0;
+		await buffer.CopyToAsync(fs);
 		await fs.FlushAsync();
 		fs.Close();
 
@@ -179,15 +185,64 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		// Additional logic for handling unpacked objects can be added here
 
-		// Ensure the response logic is retained
 		ctx.Response.ContentType = "application/x-git-receive-pack-result";
 
-		var stream = new MemoryStream();
-		await WritePacketLine(stream, "unpack ok\n");
-		await WritePacketLine(stream, "ok refs/heads/main\n"); // match your ref
-		await WriteFlushPacket(stream);
+		//using var buffer = new MemoryStream();
+		//await ctx.Request.Body.CopyToAsync(buffer);
+		buffer.Position = 0;
 
-		await ctx.Response.Body.WriteAsync(stream.ToArray());
+		string refName = null, newSha = null;
+
+		if (buffer.Length >= 4)
+		{
+			var lenBytes = new byte[4];
+			buffer.Read(lenBytes, 0, 4);
+			var len = Convert.ToInt32(Encoding.ASCII.GetString(lenBytes), 16);
+
+			if (len > 4)
+			{
+				var lineBytes = new byte[len - 4];
+				buffer.Read(lineBytes, 0, lineBytes.Length);
+				var line = Encoding.UTF8.GetString(lineBytes);
+				var parts = line.Split(' ');
+				if (parts.Length >= 3)
+				{
+					newSha = parts[1];
+					refName = parts[2].Split('\0')[0];
+				}
+			}
+		}
+
+		if (refName != null && newSha != null)
+		{
+			InMemoryGitRepoStore.Instance.SetRef(refName, newSha);
+		}
+
+		var response = new MemoryStream();
+
+		// Write "unpack ok" as a pkt-line, then wrap it in side-band
+		using (var inner = new MemoryStream())
+		{
+			await WritePacketLine(inner, "unpack ok\n");
+			await WriteSidebandPacket(response, 1, inner.ToArray());
+			// await WriteSidebandPacket(response, 1, "unpack ok\n");
+		}
+
+		using (var inner = new MemoryStream())
+		{
+			await WritePacketLine(inner, $"ok {refName}\n");
+			await WriteSidebandPacket(response, 1, inner.ToArray());
+		}
+
+		using (var inner = new MemoryStream())
+		{
+			await WritePacketLine(inner, "0000\n");
+			await WriteSidebandPacket(response, 1, inner.ToArray());
+		}
+
+		await WriteFlushPacket(response);
+		byte[] t = response.ToArray();
+		await ctx.Response.Body.WriteAsync(t);
 	}
 	catch (Exception ex)
 	{
