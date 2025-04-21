@@ -150,12 +150,16 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		using var fs = new FileStream(tempPath, FileMode.Create);
 
 		var buffer = new MemoryStream();
-		await ctx.Request.Body.CopyToAsync(buffer);
+		var fullBuffer = new MemoryStream();
 
-		buffer = Helper.ExtractPackFromBuffer(buffer);
+		await ctx.Request.Body.CopyToAsync(fullBuffer);
+
+		buffer = Helper.ExtractPackFromBuffer(fullBuffer);
 
 		//await ctx.Request.Body.CopyToAsync(fs);
 		buffer.Position = 0;
+		fullBuffer.Position = 0;
+
 		await buffer.CopyToAsync(fs);
 		await fs.FlushAsync();
 		fs.Close();
@@ -202,20 +206,20 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		//using var buffer = new MemoryStream();
 		//await ctx.Request.Body.CopyToAsync(buffer);
-		buffer.Position = 0;
+		//buffer.Position = 0;
 
 		string refName = null, newSha = null;
 
-		if (buffer.Length >= 4)
+		if (fullBuffer.Length >= 4)
 		{
 			var lenBytes = new byte[4];
-			buffer.Read(lenBytes, 0, 4);
+			fullBuffer.Read(lenBytes, 0, 4);
 			var len = Convert.ToInt32(Encoding.ASCII.GetString(lenBytes), 16);
 
 			if (len > 4)
 			{
 				var lineBytes = new byte[len - 4];
-				buffer.Read(lineBytes, 0, lineBytes.Length);
+				fullBuffer.Read(lineBytes, 0, lineBytes.Length);
 				var line = Encoding.UTF8.GetString(lineBytes);
 				var parts = line.Split(' ');
 				if (parts.Length >= 3)
@@ -226,8 +230,9 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			}
 		}
 
+		fullBuffer.Dispose();
 		buffer.Dispose();
-		
+
 		if (refName != null && newSha != null)
 		{
 			InMemoryGitRepoStore.Instance.SetRef(tenantId, newSha);
