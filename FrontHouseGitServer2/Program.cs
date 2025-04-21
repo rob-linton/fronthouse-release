@@ -2,10 +2,32 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Diagnostics;
+using System.IO;
+using Amazon.S3;
+using Amazon.S3.Model;
+using System.Net.Http;
+using DotNetEnv;
 
-var app = WebApplication.Create();
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddRouting();
 
-app.MapGet("/{repo}.git/info/refs", async (HttpContext ctx, string repo) =>
+// Load environment variables
+Env.Load();
+
+// Use environment variables for AWS configuration
+var awsAccessKeyId = Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID");
+var awsSecretAccessKey = Environment.GetEnvironmentVariable("AWS_SECRET_ACCESS_KEY");
+var awsRegion = Environment.GetEnvironmentVariable("AWS_REGION");
+var mainBucketName = Environment.GetEnvironmentVariable("MAIN_BUCKET_NAME");
+
+var s3Client = new AmazonS3Client(awsAccessKeyId, awsSecretAccessKey, Amazon.RegionEndpoint.GetBySystemName(awsRegion));
+
+var app = builder.Build();
+
+app.MapGet("/{repo}/info/refs", async (HttpContext ctx, string repo) =>
 {
 	var service = ctx.Request.Query["service"];
 	var allRefs = InMemoryGitRepoStore.Instance.GetAllRefs();
@@ -49,66 +71,131 @@ app.MapGet("/{repo}.git/info/refs", async (HttpContext ctx, string repo) =>
 	}
 });
 
-app.MapPost("/{repo}.git/git-receive-pack", async (HttpContext ctx, string repo) =>
+app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenantId) =>
 {
-	ctx.Response.ContentType = "application/x-git-receive-pack-result";
-
-	using var buffer = new MemoryStream();
-	await ctx.Request.Body.CopyToAsync(buffer);
-	buffer.Position = 0;
-
-	string refName = null, newSha = null;
-
-	if (buffer.Length >= 4)
+	// Sanitize tenantId
+	if (tenantId.Length > 63 || !Regex.IsMatch(tenantId, @"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"))
 	{
-		var lenBytes = new byte[4];
-		buffer.Read(lenBytes, 0, 4);
-		var len = Convert.ToInt32(Encoding.ASCII.GetString(lenBytes), 16);
+		ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+		await ctx.Response.WriteAsync("Invalid tenant ID. Must be 1-63 characters long and contain only lowercase letters, numbers, and hyphens.");
+		return;
+	}
 
-		if (len > 4)
+	var tenantFolder = tenantId.ToLower();
+
+	try
+	{
+		// Check if the main bucket exists
+		var listResponse = await s3Client.ListBucketsAsync();
+		var mainBucketExists = listResponse.Buckets.Any(b => b.BucketName == mainBucketName);
+
+		if (!mainBucketExists)
 		{
-			var lineBytes = new byte[len - 4];
-			buffer.Read(lineBytes, 0, lineBytes.Length);
-			var line = Encoding.UTF8.GetString(lineBytes);
-			var parts = line.Split(' ');
-			if (parts.Length >= 3)
+			ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+			await ctx.Response.WriteAsync("Main bucket does not exist.");
+			return;
+		}
+
+		// Check if the tenant folder exists by attempting to get the token
+		var tokenGetRequest = new GetObjectRequest
+		{
+			BucketName = mainBucketName,
+			Key = $"{tenantFolder}/token.txt"
+		};
+
+		bool folderExists = true;
+		string storedToken = null;
+
+		try
+		{
+			using var tokenResponse = await s3Client.GetObjectAsync(tokenGetRequest);
+			using var reader = new StreamReader(tokenResponse.ResponseStream);
+			storedToken = await reader.ReadToEndAsync();
+		}
+		catch (AmazonS3Exception e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound)
+		{
+			// If the token file is not found, assume the folder does not exist
+			folderExists = false;
+		}
+
+		if (folderExists)
+		{
+			// Check for X-Access-Token header
+			if (!ctx.Request.Headers.TryGetValue("X-Access-Token", out var accessToken))
 			{
-				newSha = parts[1];
-				refName = parts[2].Split('\0')[0];
+				ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+				await ctx.Response.WriteAsync("Invalid token.");
+				return;
+			}
+
+			if (accessToken != storedToken)
+			{
+				ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+				await ctx.Response.WriteAsync("Invalid token.");
+				return;
 			}
 		}
-	}
+		else
+		{
+			// Generate a new token
+			storedToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+			Console.WriteLine($"[Token] Generated token for '{tenantId}': {storedToken}");
+		}
 
-	if (refName != null && newSha != null)
+		// Proceed with the existing logic
+		var tempPath = Path.Combine("/tmp", $"{tenantId}-push.pack");
+		Directory.CreateDirectory("/tmp");
+		using var fs = new FileStream(tempPath, FileMode.Create);
+		await ctx.Request.Body.CopyToAsync(fs);
+		await fs.FlushAsync();
+		fs.Close();
+
+		Console.WriteLine($"[Push] Received pack from '{tenantId}' at '{tempPath}'");
+
+		// Unpack and inspect the contents
+		var unpackDir = Path.Combine("/tmp", $"{tenantId}-repo");
+		Directory.CreateDirectory(unpackDir);
+
+		// Initialize a bare repository
+		var initProcess = new ProcessStartInfo("git", $"init --bare {unpackDir}")
+		{
+			RedirectStandardOutput = true,
+			RedirectStandardError = true,
+			UseShellExecute = false
+		};
+		Process.Start(initProcess)?.WaitForExit();
+
+		// Unpack objects
+		var unpackProcess = new ProcessStartInfo("git", $"unpack-objects -r < {tempPath}")
+		{
+			WorkingDirectory = unpackDir,
+			RedirectStandardOutput = true,
+			RedirectStandardError = true,
+			UseShellExecute = false
+		};
+		Process.Start(unpackProcess)?.WaitForExit();
+
+		Console.WriteLine($"[Push] Unpacked pack file for '{tenantId}'");
+
+		// Additional logic for handling unpacked objects can be added here
+
+		// Ensure the response logic is retained
+		ctx.Response.ContentType = "application/x-git-receive-pack-result";
+
+		var stream = new MemoryStream();
+		await WritePacketLine(stream, "unpack ok\n");
+		await WritePacketLine(stream, "ok refs/heads/main\n"); // match your ref
+		await WriteFlushPacket(stream);
+
+		await ctx.Response.Body.WriteAsync(stream.ToArray());
+	}
+	catch (Exception ex)
 	{
-		InMemoryGitRepoStore.Instance.SetRef(refName, newSha);
+		Console.WriteLine($"[Error] {ex.Message}");
+		ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+		await ctx.Response.WriteAsync("Error processing request.");
+		return;
 	}
-
-	var response = new MemoryStream();
-
-	// Write "unpack ok" as a pkt-line, then wrap it in side-band
-	using (var inner = new MemoryStream())
-	{
-		await WritePacketLine(inner, "unpack ok\n");
-		await WriteSidebandPacket(response, 1, inner.ToArray());
-			// await WriteSidebandPacket(response, 1, "unpack ok\n");
-	}
-
-	using (var inner = new MemoryStream())
-	{
-		await WritePacketLine(inner, $"ok {refName}\n");
-		await WriteSidebandPacket(response, 1, inner.ToArray());
-	}
-
-	using (var inner = new MemoryStream())
-	{
-		await WritePacketLine(inner, "0000\n");
-		await WriteSidebandPacket(response, 1, inner.ToArray());
-	}
-
-	await WriteFlushPacket(response);
-	byte[] t = response.ToArray();
-	await ctx.Response.Body.WriteAsync(t);
 });
 
 app.MapPost("/{repo}.git/git-upload-pack", async (HttpContext ctx, string repo) =>
