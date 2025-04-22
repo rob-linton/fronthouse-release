@@ -69,6 +69,10 @@ public class StickySessionConfigValidator : AbstractValidator<StickySessionConfi
 {
     public StickySessionConfigValidator()
     {
+        RuleFor(x => x.Enabled)
+            .NotNull()
+            .WithMessage("Sticky session enabled flag must be specified");
+        
         RuleFor(x => x.Strategy)
             .NotEmpty()
             .Must(strategy => strategy is "Cookie" or "Header")
@@ -127,6 +131,10 @@ public class GrpcConfigValidator : AbstractValidator<GrpcConfig>
             .GreaterThanOrEqualTo(0)
             .LessThanOrEqualTo(300)
             .WithMessage("Keep alive interval must be between 0 and 300 seconds");
+
+        RuleFor(x => x.EnableCompression)
+            .NotNull()
+            .WithMessage("Enable compression flag must be specified");
     }
 }
 
