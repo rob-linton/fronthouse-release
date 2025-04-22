@@ -11,6 +11,8 @@ using Amazon.S3.Model;
 using System.Net.Http;
 using DotNetEnv;
 using FrontHouseGitServer2;
+using FluentValidation.Results;
+using FrontHouseClient.Models.Config;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRouting();
@@ -286,6 +288,19 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		// ---------------------------------------------------------------------------
 		string configJson = await Helper.ExtractConfigJsonWithGit(unpackDir) ?? string.Empty;
+		(bool IsValid, IList<ValidationFailure> Errors) = ConfigValidator.ValidateConfigFile(configJson);
+		if (!IsValid)
+		{
+			await Helper.WriteGitLogSideBandSeperator(ctx);
+			await Helper.WriteGitLogSideBand(ctx, $"[Config] Invalid config.json for '{tenantId}'");
+			await Helper.WriteGitLogSideBand(ctx, $"[Config] Errors:");
+			foreach (var error in Errors)
+			{
+				await Helper.WriteGitErrorSideBand(ctx, $"[Config] {error.ErrorMessage}");
+			}
+			await Helper.WriteGitLogSideBandSeperator(ctx);
+			return;
+		}
 		// ---------------------------------------------------------------------------
 
 		// Write the config.json to the S3 bucket
