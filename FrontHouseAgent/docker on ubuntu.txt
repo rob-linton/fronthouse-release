@@ -187,6 +187,36 @@ sudo systemctl reload nginx
 
 
 
+GIT STUFF
+----------
 
+git init
+git remote add origin https://git.example.invalid/example/project.git
+
+vi config.json
+git add *
+git commit -m "initial commit"
+
+git config --global http.sslVerify false
+
+git config --global http.https://yourserver.com/.extraHeader "X-Access-Token: yourtoken"
+
+
+git push https://localhost:63547/test
+
+GIT_TRACE_PACKET=1 
+GIT_TRACE_CURL=1
+
+
+
+TODO
+----
+
+- dockerise git server for linux
+- test under linux
+
+- change API server to get credentials from S3 bucket instead of redis but cache them in redis
+
+- change client to get config from api server instead of config.json
 
 

@@ -21,10 +21,10 @@ builder.Services.AddRouting();
 Env.Load();
 
 // Use environment variables for AWS configuration
-var awsAccessKeyId = Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID");
-var awsSecretAccessKey = Environment.GetEnvironmentVariable("AWS_SECRET_ACCESS_KEY");
-var awsRegion = Environment.GetEnvironmentVariable("AWS_REGION");
-var mainBucketName = Environment.GetEnvironmentVariable("MAIN_BUCKET_NAME");
+var awsAccessKeyId = Environment.GetEnvironmentVariable("GIT_AWS_ACCESS_KEY_ID");
+var awsSecretAccessKey = Environment.GetEnvironmentVariable("GIT_AWS_SECRET_ACCESS_KEY");
+var awsRegion = Environment.GetEnvironmentVariable("GIT_AWS_REGION");
+var mainBucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME");
 
 var s3Client = new AmazonS3Client(awsAccessKeyId, awsSecretAccessKey, Amazon.RegionEndpoint.GetBySystemName(awsRegion));
 
@@ -420,7 +420,7 @@ app.MapPost("/{repo}.git/git-upload-pack", async (HttpContext ctx, string repo) 
 	await ctx.Response.Body.WriteAsync(response.ToArray());
 });
 
-app.Run("http://localhost:5000");
+app.Run("http://localhost:5002");
 
 
 

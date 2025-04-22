@@ -1,6 +1,6 @@
 {
   "profiles": {
-    "FrontHouseGitServer2": {
+    "FrontHouseGitServer": {
       "commandName": "Project",
       "launchBrowser": true,
       "environmentVariables": {

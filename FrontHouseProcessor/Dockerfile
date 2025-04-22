@@ -30,7 +30,7 @@ RUN rm -f FrontHouseProcessor.dbg
 # Set executable permissions
 RUN chmod +x FrontHouseProcessor
 
-EXPOSE 5000
+#EXPOSE 5000
 
 ENTRYPOINT ["./FrontHouseProcessor"]
 
