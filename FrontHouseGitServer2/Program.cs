@@ -74,6 +74,7 @@ app.MapGet("/{repo}/info/refs", async (HttpContext ctx, string repo) =>
 
 app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenantId) =>
 {
+
 	string[] bits = tenantId.Split(':');
 	tenantId = bits[0];
 	string token = bits.Length > 1 ? bits[1] : string.Empty;
@@ -254,7 +255,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		}
 		catch { }
 
-		ctx.Response.ContentType = "application/x-git-receive-pack-result";
+		//ctx.Response.ContentType = "application/x-git-receive-pack-result";
 
 		string refName = string.Empty, newSha = string.Empty;
 
@@ -328,12 +329,12 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		if (tokenGenerated)
 		{
-			string msg = $"[Token] Generated token for '{tenantId}': {storedToken}\n    Please record this for future access to this tenant\n    Append onto the tenant name. eg.\n    git push https://git.example.invalid/{tenantId}:{storedToken}\n";
-			await Helper.WriteGitLogSideBand(ctx, msg);
-			//await Helper.WriteGitLogSideBand(ctx, $"[Token] Generated token for '{tenantId}': {storedToken}");
-			//await Helper.WriteGitLogSideBand(ctx, $"Please record this for future access to this tenant");
-			//await Helper.WriteGitLogSideBand(ctx, $"Append onto the tenant name. eg.");
-			//await Helper.WriteGitLogSideBand(ctx, $"[Token Generated] Use git push https://git.example.invalid/{tenantId}:{storedToken}");
+			//string msg = $"[Token] Generated token for '{tenantId}': {storedToken}\n    Please record this for future access to this tenant\n    Append onto the tenant name. eg.\n    git push https://git.example.invalid/{tenantId}:{storedToken}\n";
+			//await Helper.WriteGitLogSideBand(ctx, msg);
+			await Helper.WriteGitLogSideBand(ctx, $"[Token] Generated token for '{tenantId}': {storedToken}");
+			await Helper.WriteGitLogSideBand(ctx, $"Please record this for future access to this tenant");
+			await Helper.WriteGitLogSideBand(ctx, $"Append onto the tenant name. eg.");
+			await Helper.WriteGitLogSideBand(ctx, $"git push https://git.example.invalid/{tenantId}:{storedToken}");
 		}
 
 		// Write "unpack ok" as a pkt-line, then wrap it in side-band

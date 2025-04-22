@@ -11,8 +11,12 @@ namespace FrontHouseGitServer2
 		{
 			errorMessage = "--> " + errorMessage;
 
-			ctx.Response.StatusCode = StatusCodes.Status200OK;
-			ctx.Response.ContentType = "application/x-git-receive-pack-result";
+			try
+			{
+				ctx.Response.StatusCode = StatusCodes.Status200OK;
+				ctx.Response.ContentType = "application/x-git-receive-pack-result";
+			}
+			catch { }
 
 			var payload = Encoding.UTF8.GetBytes($"error: {errorMessage}\n");
 
@@ -31,13 +35,16 @@ namespace FrontHouseGitServer2
 			await ctx.Response.Body.WriteAsync(Encoding.ASCII.GetBytes("0000"), 0, 4); // flush packet
 		}
 
-
 		public static async Task WriteGitLogSideBand(HttpContext ctx, string message)
 		{
 			message = "--> " + message;
 
-			ctx.Response.StatusCode = StatusCodes.Status200OK;
-			ctx.Response.ContentType = "application/x-git-receive-pack-result";
+			try
+			{
+				ctx.Response.StatusCode = StatusCodes.Status200OK;
+				ctx.Response.ContentType = "application/x-git-receive-pack-result";
+			}
+			catch { }
 
 			// Step 1: Write log message (side-band channel 2)
 			var payload = Encoding.UTF8.GetBytes($"{message}\n");
