@@ -49,9 +49,22 @@ namespace FrontHouseGitServer2
 			// Step 1: Write log message (side-band channel 2)
 			var payload = Encoding.UTF8.GetBytes($"{message}\n");
 			await WriteSidebandPacket(ctx.Response.Body, 2, payload);
+		}
 
-			// Step 2: Write flush packet on channel 2
-			//await WriteSideBandFlushPacket(ctx.Response.Body, 2);
+		public static async Task WriteGitLogSideBandSeperator(HttpContext ctx)
+		{
+			string message = "----------------------------------------------------------------------------------";
+
+			try
+			{
+				ctx.Response.StatusCode = StatusCodes.Status200OK;
+				ctx.Response.ContentType = "application/x-git-receive-pack-result";
+			}
+			catch { }
+
+			// Step 1: Write log message (side-band channel 2)
+			var payload = Encoding.UTF8.GetBytes($"{message}\n");
+			await WriteSidebandPacket(ctx.Response.Body, 2, payload);
 		}
 
 

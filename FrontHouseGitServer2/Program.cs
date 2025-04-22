@@ -319,10 +319,12 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		{
 			//string msg = $"[Token] Generated token for '{tenantId}': {storedToken}\n    Please record this for future access to this tenant\n    Append onto the tenant name. eg.\n    git push https://git.example.invalid/{tenantId}:{storedToken}\n";
 			//await Helper.WriteGitLogSideBand(ctx, msg);
+			await Helper.WriteGitLogSideBandSeperator(ctx);
 			await Helper.WriteGitLogSideBand(ctx, $"[Token] Generated token for '{tenantId}': {storedToken}");
 			await Helper.WriteGitLogSideBand(ctx, $"Please record this for future access to this tenant");
 			await Helper.WriteGitLogSideBand(ctx, $"Append onto the tenant name. eg.");
 			await Helper.WriteGitLogSideBand(ctx, $"git push https://git.example.invalid/{tenantId}:{storedToken}");
+			await Helper.WriteGitLogSideBandSeperator(ctx);
 		}
 
 		// Write "unpack ok" as a pkt-line, then wrap it in side-band
