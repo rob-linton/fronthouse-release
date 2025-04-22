@@ -296,9 +296,10 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			await Helper.WriteGitLogSideBand(ctx, $"[Config] Errors:");
 			foreach (var error in Errors)
 			{
-				await Helper.WriteGitErrorSideBand(ctx, $"[Config] {error.ErrorMessage}");
+				await Helper.WriteGitLogSideBand(ctx, $"[Config] {error.ErrorMessage}");
 			}
 			await Helper.WriteGitLogSideBandSeperator(ctx);
+			await Helper.WriteGitErrorSideBand(ctx, "Please correct these errors and push your config.json again");
 			return;
 		}
 		// ---------------------------------------------------------------------------

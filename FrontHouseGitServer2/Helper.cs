@@ -9,7 +9,7 @@ namespace FrontHouseGitServer2
 	{
 		public static async Task WriteGitErrorSideBand(HttpContext ctx, string errorMessage)
 		{
-			errorMessage = "--> " + errorMessage;
+			errorMessage = "***error*** " + errorMessage;
 
 			try
 			{
@@ -18,21 +18,9 @@ namespace FrontHouseGitServer2
 			}
 			catch { }
 
-			var payload = Encoding.UTF8.GetBytes($"error: {errorMessage}\n");
-
-			// Channel 3 = stderr
-			using var memoryStream = new MemoryStream();
-			memoryStream.WriteByte(0x03); // Side-band channel
-			memoryStream.Write(payload, 0, payload.Length);
-
-			var totalLength = (int)memoryStream.Length + 4;
-			var pktLineLength = totalLength.ToString("x4");
-
-			var pktLineBytes = Encoding.ASCII.GetBytes(pktLineLength);
-			await ctx.Response.Body.WriteAsync(pktLineBytes, 0, pktLineBytes.Length); // pkt-line header
-			await ctx.Response.Body.WriteAsync(memoryStream.ToArray(), 0, (int)memoryStream.Length); // payload
-
-			await ctx.Response.Body.WriteAsync(Encoding.ASCII.GetBytes("0000"), 0, 4); // flush packet
+			// Step 1: Write error message (side-band channel 3)
+			var payload = Encoding.UTF8.GetBytes($"{errorMessage}\n");
+			await WriteSidebandPacket(ctx.Response.Body, 3, payload);
 		}
 
 		public static async Task WriteGitLogSideBand(HttpContext ctx, string message)
