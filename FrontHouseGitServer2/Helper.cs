@@ -9,7 +9,7 @@ namespace FrontHouseGitServer2
 	{
 		public static async Task WriteGitErrorSideBand(HttpContext ctx, string errorMessage)
 		{
-			errorMessage = "***error*** " + errorMessage;
+			errorMessage = "\n----------------------------------------------------------------------------------\nERROR --> " + errorMessage + "\n----------------------------------------------------------------------------------\n";
 
 			try
 			{
