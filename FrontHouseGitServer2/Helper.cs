@@ -1,10 +1,118 @@
 ﻿using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace FrontHouseGitServer2
 {
 	public class Helper
 	{
+		public static async Task WriteGitErrorSideBand(HttpContext ctx, string errorMessage)
+		{
+			errorMessage = "--> " + errorMessage;
+
+			ctx.Response.StatusCode = StatusCodes.Status200OK;
+			ctx.Response.ContentType = "application/x-git-receive-pack-result";
+
+			var payload = Encoding.UTF8.GetBytes($"error: {errorMessage}\n");
+
+			// Channel 3 = stderr
+			using var memoryStream = new MemoryStream();
+			memoryStream.WriteByte(0x03); // Side-band channel
+			memoryStream.Write(payload, 0, payload.Length);
+
+			var totalLength = (int)memoryStream.Length + 4;
+			var pktLineLength = totalLength.ToString("x4");
+
+			var pktLineBytes = Encoding.ASCII.GetBytes(pktLineLength);
+			await ctx.Response.Body.WriteAsync(pktLineBytes, 0, pktLineBytes.Length); // pkt-line header
+			await ctx.Response.Body.WriteAsync(memoryStream.ToArray(), 0, (int)memoryStream.Length); // payload
+
+			await ctx.Response.Body.WriteAsync(Encoding.ASCII.GetBytes("0000"), 0, 4); // flush packet
+		}
+
+
+		public static async Task WriteGitLogSideBand(HttpContext ctx, string message)
+		{
+			message = "--> " + message;
+
+			ctx.Response.StatusCode = StatusCodes.Status200OK;
+			ctx.Response.ContentType = "application/x-git-receive-pack-result";
+
+			// Step 1: Write log message (side-band channel 2)
+			var payload = Encoding.UTF8.GetBytes($"{message}\n");
+			await WriteSidebandPacket(ctx.Response.Body, 2, payload);
+
+			// Step 2: Write flush packet on channel 2
+			//await WriteSideBandFlushPacket(ctx.Response.Body, 2);
+		}
+
+
+		// --- Helpers ---
+		public static async Task WritePacketLine(Stream stream, string line)
+		{
+			var content = Encoding.UTF8.GetBytes(line);
+			var length = content.Length + 4;
+			var lengthStr = length.ToString("x4");
+			await stream.WriteAsync(Encoding.ASCII.GetBytes(lengthStr));
+			await stream.WriteAsync(content);
+		}
+
+		
+		public static async Task WriteFlushPacket(Stream stream)
+		{
+			await stream.WriteAsync(Encoding.ASCII.GetBytes("0000"));
+		}
+
+		public static async Task WriteSideBandFlushPacket(Stream stream, byte band = 2)
+		{
+			// 0005 + 1-byte stream code = valid 5-byte flush
+			byte[] flushPkt = new byte[] {
+		(byte)'0', (byte)'0', (byte)'0', (byte)'5',
+		band
+	};
+			await stream.WriteAsync(flushPkt, 0, flushPkt.Length);
+		}
+
+
+		/*
+		public static async Task WriteSidebandPacket(Stream stream, byte band, byte[] contentBytes)
+		{
+			//var contentBytes = Encoding.UTF8.GetBytes(content);
+			var packet = new byte[contentBytes.Length + 1];
+			packet[0] = band;
+			Buffer.BlockCopy(contentBytes, 0, packet, 1, contentBytes.Length);
+			var length = packet.Length + 4;
+			var lengthStr = length.ToString("x4");
+			await stream.WriteAsync(Encoding.ASCII.GetBytes(lengthStr));
+			await stream.WriteAsync(packet);
+		}
+		*/
+
+		public static async Task WriteSidebandPacket(Stream stream, byte band, byte[] contentBytes)
+		{
+			if (contentBytes.Length > 65519)
+				throw new ArgumentException("Content too large for side-band-64k (max 65519 bytes)");
+
+			int totalLength = contentBytes.Length + 1 + 4; // 1 = stream code, 4 = header
+			string lengthStr = totalLength.ToString("x4");
+
+			await stream.WriteAsync(Encoding.ASCII.GetBytes(lengthStr), 0, 4);       // pkt-line header
+			await stream.WriteAsync(new byte[] { band }, 0, 1);                      // stream code
+			await stream.WriteAsync(contentBytes, 0, contentBytes.Length);          // payload
+		}
+
+
+		public static async Task WriteRawSidebandPacket(Stream stream, byte[] packet)
+		{
+			var length = packet.Length + 4;
+			var lengthStr = length.ToString("x4");
+			await stream.WriteAsync(Encoding.ASCII.GetBytes(lengthStr));
+			await stream.WriteAsync(packet);
+		}
+
+
+
 		public static async Task<string?> ExtractConfigJsonWithGit(string repoPath)
 		{
 			var process = new Process
@@ -79,6 +187,20 @@ namespace FrontHouseGitServer2
 			packOnly.Position = 0;
 
 			return packOnly;
+		}
+
+		public static string GenerateToken(int length = 32)
+		{
+			const string chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+			Span<byte> randomBytes = stackalloc byte[length];
+			RandomNumberGenerator.Fill(randomBytes);
+
+			var token = new StringBuilder(length);
+			foreach (var b in randomBytes)
+			{
+				token.Append(chars[b % chars.Length]);
+			}
+			return token.ToString();
 		}
 	}
 }

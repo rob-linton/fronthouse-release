@@ -38,48 +38,51 @@ app.MapGet("/{repo}/info/refs", async (HttpContext ctx, string repo) =>
 		
 		ctx.Response.ContentType = "application/x-git-upload-pack-advertisement";
 		var response = new MemoryStream();
-		await WritePacketLine(response, "# service=git-upload-pack\n");
-		await WriteFlushPacket(response);
+		await Helper.WritePacketLine(response, "# service=git-upload-pack\n");
+		await Helper.WriteFlushPacket(response);
 
 		if (allRefs.TryGetValue($"refs/heads/{repo}", out var sha) &&
 			sha != "0000000000000000000000000000000000000000") 
 		{
-			await WritePacketLine(response, $"{sha} refs/heads/{repo}\0multi_ack_detailed side-band-64k thin-pack\n");
+			await Helper.WritePacketLine(response, $"{sha} refs/heads/{repo}\0multi_ack_detailed side-band-64k thin-pack\n");
 		}
 
-		await WriteFlushPacket(response);
+		await Helper.WriteFlushPacket(response);
 		await ctx.Response.Body.WriteAsync(response.ToArray());
 	}
 	else if (service == "git-receive-pack")
 	{
 		ctx.Response.ContentType = "application/x-git-receive-pack-advertisement";
 		var response = new MemoryStream();
-		await WritePacketLine(response, "# service=git-receive-pack\n");
-		await WriteFlushPacket(response);
+		await Helper.WritePacketLine(response, "# service=git-receive-pack\n");
+		await Helper.WriteFlushPacket(response);
 
 		var sha = allRefs.TryGetValue("refs/heads/{repo}", out var refSha)
 			? refSha
 			: "0000000000000000000000000000000000000000";
 
-		await WritePacketLine(response, $"{sha} refs/heads/{repo}\0report-status delete-refs side-band-64k\n");
+		await Helper.WritePacketLine(response, $"{sha} refs/heads/{repo}\0report-status delete-refs side-band-64k\n");
 
-		await WriteFlushPacket(response);
+		await Helper.WriteFlushPacket(response);
 		await ctx.Response.Body.WriteAsync(response.ToArray());
 	}
 	else
 	{
-		ctx.Response.StatusCode = 403;
-		await ctx.Response.WriteAsync("Unsupported service");
+		await Helper.WriteGitErrorSideBand(ctx, "Unsupported service");
 	}
 });
 
 app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenantId) =>
 {
+	string[] bits = tenantId.Split(':');
+	tenantId = bits[0];
+	string token = bits.Length > 1 ? bits[1] : string.Empty;
+
+	//Console.WriteLine( $"AUTH {tenantId}:{token}");
 	// Sanitize tenantId
 	if (tenantId.Length > 63 || !Regex.IsMatch(tenantId, @"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"))
 	{
-		ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
-		await ctx.Response.WriteAsync("Invalid tenant ID. Must be 1-63 characters long and contain only lowercase letters, numbers, and hyphens.");
+		await Helper.WriteGitErrorSideBand(ctx, "Invalid tenant ID. Must be 1-63 characters long and contain only lowercase letters, numbers, and hyphens.");
 		return;
 	}
 
@@ -93,8 +96,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		if (!mainBucketExists)
 		{
-			ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
-			await ctx.Response.WriteAsync("Main bucket does not exist.");
+			await Helper.WriteGitErrorSideBand(ctx, "Main bucket does not exist.");
 			return;
 		}
 
@@ -120,28 +122,51 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			folderExists = false;
 		}
 
+		bool tokenGenerated = false;
 		if (folderExists)
 		{
 			// Check for X-Access-Token header
-			if (!ctx.Request.Headers.TryGetValue("X-Access-Token", out var accessToken))
+			if (token == "")
 			{
-				ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-				await ctx.Response.WriteAsync("Invalid token.");
+				await Helper.WriteGitErrorSideBand(ctx, "Missing or invalid X-Access-Token.");
 				return;
 			}
 
-			if (accessToken != storedToken)
+			if (token != storedToken)
 			{
-				ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-				await ctx.Response.WriteAsync("Invalid token.");
+				await Helper.WriteGitErrorSideBand(ctx, "Missing or invalid X-Access-Token.");
 				return;
 			}
+
 		}
 		else
 		{
 			// Generate a new token
-			storedToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+			storedToken = Helper.GenerateToken(32);
 			Console.WriteLine($"[Token] Generated token for '{tenantId}': {storedToken}");
+			tokenGenerated = true;
+
+			// Store the token in the S3 bucket
+			var tokenPutRequest = new PutObjectRequest
+			{
+				BucketName = mainBucketName,
+				Key = $"{tenantFolder}/token.txt",
+				ContentBody = storedToken,
+				ContentType = "text/plain"
+			};
+
+			try
+			{
+				await s3Client.PutObjectAsync(tokenPutRequest);
+				Console.WriteLine($"[S3] Stored token for '{tenantId}' in S3 bucket");
+			}
+			catch (AmazonS3Exception e)
+			{
+				Console.WriteLine($"[Error] Failed to store token: {e.Message}");
+				ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+				await ctx.Response.WriteAsync("Error storing token.");
+				return;
+			}
 		}
 
 		// Proceed with the existing logic
@@ -217,17 +242,19 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		// delete the pack file
 		try
 		{
-			//File.Delete(tempPath);
+			File.Delete(tempPath);
 		}
 		catch { }
 
-		
+		// delete the entire unpackDir directory
+		// and its contents
+		try
+		{
+			Directory.Delete(unpackDir, true);
+		}
+		catch { }
 
 		ctx.Response.ContentType = "application/x-git-receive-pack-result";
-
-		//using var buffer = new MemoryStream();
-		//await ctx.Request.Body.CopyToAsync(buffer);
-		//buffer.Position = 0;
 
 		string refName = string.Empty, newSha = string.Empty;
 
@@ -268,36 +295,69 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			Console.WriteLine($"[Git] Updated ref '{refName}' to {newSha}");
 		}
 
-		// --
-		// Additional logic for handling unpacked objects can be added here
 		// ---------------------------------------------------------------------------
 		string configJson = await Helper.ExtractConfigJsonWithGit(unpackDir) ?? string.Empty;
 		// ---------------------------------------------------------------------------
 
+		// Write the config.json to the S3 bucket
+		if (!string.IsNullOrEmpty(configJson))
+		{
+			var putRequest = new PutObjectRequest
+			{
+				BucketName = mainBucketName,
+				Key = $"{tenantFolder}/config.json",
+				ContentBody = configJson,
+				ContentType = "application/json"
+			};
+
+			try
+			{
+				await s3Client.PutObjectAsync(putRequest);
+				Console.WriteLine($"[S3] Uploaded config.json for '{tenantId}'");
+			}
+			catch (AmazonS3Exception e)
+			{
+				Console.WriteLine($"[Error] Failed to upload config.json: {e.Message}");
+				ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+				await ctx.Response.WriteAsync("Error uploading config.json.");
+				return;
+			}
+		}
+
 		var response = new MemoryStream();
+
+		if (tokenGenerated)
+		{
+			string msg = $"[Token] Generated token for '{tenantId}': {storedToken}\n    Please record this for future access to this tenant\n    Append onto the tenant name. eg.\n    git push https://git.example.invalid/{tenantId}:{storedToken}\n";
+			await Helper.WriteGitLogSideBand(ctx, msg);
+			//await Helper.WriteGitLogSideBand(ctx, $"[Token] Generated token for '{tenantId}': {storedToken}");
+			//await Helper.WriteGitLogSideBand(ctx, $"Please record this for future access to this tenant");
+			//await Helper.WriteGitLogSideBand(ctx, $"Append onto the tenant name. eg.");
+			//await Helper.WriteGitLogSideBand(ctx, $"[Token Generated] Use git push https://git.example.invalid/{tenantId}:{storedToken}");
+		}
 
 		// Write "unpack ok" as a pkt-line, then wrap it in side-band
 		using (var inner = new MemoryStream())
 		{
-			await WritePacketLine(inner, "unpack ok\n");
-			await WriteSidebandPacket(response, 1, inner.ToArray());
+			await Helper.WritePacketLine(inner, "unpack ok\n");
+			await Helper.WriteSidebandPacket(response, 1, inner.ToArray());
 			// await WriteSidebandPacket(response, 1, "unpack ok\n");
 		}
 
 		using (var inner = new MemoryStream())
 		{
-			await WritePacketLine(inner, $"ok {refName}\n");
-			await WriteSidebandPacket(response, 1, inner.ToArray());
+			await Helper.WritePacketLine(inner, $"ok {refName}\n");
+			await Helper.WriteSidebandPacket(response, 1, inner.ToArray());
 		}
 
 		using (var inner = new MemoryStream())
 		{
 			//await WritePacketLine(inner, "0000\n");
-			await WriteFlushPacket(inner);
-			await WriteSidebandPacket(response, 1, inner.ToArray());
+			await Helper.WriteFlushPacket(inner);
+			await Helper.WriteSidebandPacket(response, 1, inner.ToArray());
 		}
 
-		await WriteFlushPacket(response);
+		await Helper.WriteFlushPacket(response);
 		byte[] t = response.ToArray();
 		await ctx.Response.Body.WriteAsync(t);
 	}
@@ -316,54 +376,21 @@ app.MapPost("/{repo}.git/git-upload-pack", async (HttpContext ctx, string repo) 
 	ctx.Response.ContentType = "application/x-git-upload-pack-result";
 	var gitRepo = new InMemoryGitRepo();
 	var response = new MemoryStream();
-	await WritePacketLine(response, "NAK\n");
+	await Helper.WritePacketLine(response, "NAK\n");
 
 	var pack = gitRepo.PackFile;
 	var packet = new byte[pack.Length + 1];
 	packet[0] = 1;
 	Buffer.BlockCopy(pack, 0, packet, 1, pack.Length);
 
-	await WriteRawSidebandPacket(response, packet);
-	await WriteFlushPacket(response);
+	await Helper.WriteRawSidebandPacket(response, packet);
+	await Helper.WriteFlushPacket(response);
 	await ctx.Response.Body.WriteAsync(response.ToArray());
 });
 
 app.Run("http://localhost:5000");
 
-// --- Helpers ---
-static async Task WritePacketLine(Stream stream, string line)
-{
-	var content = Encoding.UTF8.GetBytes(line);
-	var length = content.Length + 4;
-	var lengthStr = length.ToString("x4");
-	await stream.WriteAsync(Encoding.ASCII.GetBytes(lengthStr));
-	await stream.WriteAsync(content);
-}
 
-static async Task WriteFlushPacket(Stream stream)
-{
-	await stream.WriteAsync(Encoding.ASCII.GetBytes("0000"));
-}
-
-static async Task WriteSidebandPacket(Stream stream, byte band, byte[] contentBytes)
-{
-	//var contentBytes = Encoding.UTF8.GetBytes(content);
-	var packet = new byte[contentBytes.Length + 1];
-	packet[0] = band;
-	Buffer.BlockCopy(contentBytes, 0, packet, 1, contentBytes.Length);
-	var length = packet.Length + 4;
-	var lengthStr = length.ToString("x4");
-	await stream.WriteAsync(Encoding.ASCII.GetBytes(lengthStr));
-	await stream.WriteAsync(packet);
-}
-
-static async Task WriteRawSidebandPacket(Stream stream, byte[] packet)
-{
-	var length = packet.Length + 4;
-	var lengthStr = length.ToString("x4");
-	await stream.WriteAsync(Encoding.ASCII.GetBytes(lengthStr));
-	await stream.WriteAsync(packet);
-}
 
 // --- Git Repo Mock ---
 class InMemoryGitRepo
