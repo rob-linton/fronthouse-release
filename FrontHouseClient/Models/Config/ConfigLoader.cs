@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using FluentValidation.Results;
 using Microsoft.Extensions.Logging;
@@ -60,9 +61,13 @@ public static class ConfigLoader
             // Load the configuration using ProxyConfig.Load
             var config = ProxyConfig.Load(configPath);
 
-            // Validate configuration
-            var validator = new ProxyConfigValidator();
-            var validationResult = await validator.ValidateAsync(config);
+            // get the config contents
+            var jsonContent = await File.ReadAllTextAsync(configPath);
+			var appConfig = JsonSerializer.Deserialize<AppConfig>(jsonContent);
+
+			// Validate configuration
+			var validator = new AppConfigValidator();
+            var validationResult = await validator.ValidateAsync(appConfig!);
 
             if (!validationResult.IsValid)
             {
@@ -70,7 +75,7 @@ public static class ConfigLoader
                     "Configuration validation failed",
                     validationResult.Errors);
             }
-
+            
             logger?.LogInformation("Configuration loaded and validated successfully from {ConfigPath}", configPath);
             return config;
         }

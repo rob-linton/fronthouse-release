@@ -298,7 +298,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		// ---------------------------------------------------------------------------
 		string configJson = await Helper.ExtractConfigJsonWithGit(unpackDir) ?? string.Empty;
-		(bool IsValid, IList<ValidationFailure> Errors) = ConfigValidator.ValidateConfigFile(configJson);
+		(bool IsValid, IList<ValidationFailure> Errors, IList<string> Passed) = ConfigValidator.ValidateConfigFile(configJson);
 		if (!IsValid)
 		{
 			await Helper.WriteGitLogSideBandSeperator(ctx);
@@ -311,6 +311,15 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			await Helper.WriteGitLogSideBandSeperator(ctx);
 			await Helper.WriteGitErrorSideBand(ctx, "Please correct these errors and push your config.json again");
 			return;
+		}
+		else
+		{
+			await Helper.WriteGitLogSideBandSeperator(ctx);
+			foreach (var p in Passed)
+			{
+				await Helper.WriteGitLogSideBand(ctx, $"[Config] {p}");
+			}
+			await Helper.WriteGitLogSideBandSeperator(ctx);
 		}
 		// ---------------------------------------------------------------------------
 
