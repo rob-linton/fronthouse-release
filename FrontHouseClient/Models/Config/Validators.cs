@@ -259,6 +259,7 @@ public class ProxyConfigValidator : AbstractValidator<ProxyConfig>
         //        .When(x => x.Tls != null);
         //});
 
+        /*
         // Legacy SSL validation
         When(x => x.SslCertPath != null, () =>
         {
@@ -270,6 +271,7 @@ public class ProxyConfigValidator : AbstractValidator<ProxyConfig>
                 .NotEmpty()
                 .WithMessage("SSL certificate password is required when using certificate file");
         });
+        */
 
         // Ensure only one SSL configuration method is used
         //RuleFor(x => x)
