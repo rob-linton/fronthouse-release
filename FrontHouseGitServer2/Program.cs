@@ -88,7 +88,8 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 	}
 
 	var tenantFolder = tenantId.ToLower();
-
+	string tempPath = string.Empty;
+	string unpackDir = string.Empty;
 	try
 	{
 		// Check if the main bucket exists
@@ -110,6 +111,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		bool folderExists = true;
 		string storedToken = string.Empty;
+		
 
 		try
 		{
@@ -171,7 +173,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		}
 
 		// Proceed with the existing logic
-		var tempPath = Path.Combine("/tmp", $"{tenantId}-push.pack");
+		tempPath = Path.Combine("/tmp", $"{tenantId}-push.pack");
 		Directory.CreateDirectory("/tmp");
 		using var fs = new FileStream(tempPath, FileMode.Create);
 
@@ -194,7 +196,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		Console.WriteLine($"[Push] Received pack from '{tenantId}' at '{tempPath}'");
 
 		// Unpack and inspect the contents
-		var unpackDir = Path.Combine("/tmp", $"{tenantId}-repo");
+		unpackDir = Path.Combine("/tmp", $"{tenantId}-repo");
 		Directory.CreateDirectory(unpackDir);
 
 		// Initialize a bare repository
@@ -239,21 +241,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		Console.WriteLine($"[Push] Unpacked pack file for '{tenantId}'");
 
-		//
-		// delete the pack file
-		try
-		{
-			File.Delete(tempPath);
-		}
-		catch { }
-
-		// delete the entire unpackDir directory
-		// and its contents
-		try
-		{
-			Directory.Delete(unpackDir, true);
-		}
-		catch { }
+		
 
 		//ctx.Response.ContentType = "application/x-git-receive-pack-result";
 
@@ -368,6 +356,24 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
 		await ctx.Response.WriteAsync("Error processing request.");
 		return;
+	}
+	finally
+	{
+		//
+		// delete the pack file
+		try
+		{
+			File.Delete(tempPath);
+		}
+		catch { }
+
+		// delete the entire unpackDir directory
+		// and its contents
+		try
+		{
+			Directory.Delete(unpackDir, true);
+		}
+		catch { }
 	}
 });
 
