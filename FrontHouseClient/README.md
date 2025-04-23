@@ -372,3 +372,4 @@ All Redis keys are prefixed with your API key:
 | `{api-key}:ratelimit:ip:{ip}:{minute}` | Per-IP general bucket |
 | `{api-key}:ratelimit:{ip}:{path}:{minute}` | Per-route rate bucket |
 
+

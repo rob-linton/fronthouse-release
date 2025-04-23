@@ -13,6 +13,8 @@ using DotNetEnv;
 using FrontHouseGitServer2;
 using FluentValidation.Results;
 using FrontHouseClient.Models.Config;
+using Newtonsoft.Json;
+using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRouting();
@@ -427,6 +429,18 @@ app.MapPost("/{repo}/git-upload-pack", async (HttpContext ctx, string repo) =>
 	await Helper.WriteRawSidebandPacket(response, packet);
 	await Helper.WriteFlushPacket(response);
 	await ctx.Response.Body.WriteAsync(response.ToArray());
+});
+
+app.MapGet("/ping", async (HttpContext context) =>
+{
+	var response = new
+	{
+		ping = "pong"
+	};
+
+
+	context.Response.ContentType = "application/json";
+	await context.Response.WriteAsync(JsonConvert.SerializeObject(response));
 });
 
 app.Run("http://localhost:5002");

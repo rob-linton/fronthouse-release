@@ -227,3 +227,13 @@ TODO
 - change client to get config from api server instead of config.json
 
 
+STEPS
+-----
+
+git clone https://github.com/fronthouse-template/minimal.git
+edit config.json
+git add .
+git commit -m "ibitial version"
+git push https://git.example.invalid/[YOUR-PROJECT-NAME]
+
+git remote add fh http://localhost:5002/a5:hed62oia8u01ae2dmr21r4unsfu8bk42
