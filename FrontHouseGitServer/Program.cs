@@ -403,7 +403,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 });
 
 
-app.MapPost("/{repo}.git/git-upload-pack", async (HttpContext ctx, string repo) =>
+app.MapPost("/{repo}/git-upload-pack", async (HttpContext ctx, string repo) =>
 {
 	ctx.Response.ContentType = "application/x-git-upload-pack-result";
 	var gitRepo = new InMemoryGitRepo();
@@ -431,24 +431,7 @@ class InMemoryGitRepo
 
 	public InMemoryGitRepo()
 	{
-		//PackFile = CreateEmptyPack();
-		PackFile = CreateInitPack();
-	}
-
-	private byte[] CreateInitPack()
-	{
-		// load the init.pack file into an array of bytes
-		var header = File.ReadAllBytes("init.pack");
-
-		//var header = new byte[] {
-		//	(byte)'P', (byte)'A', (byte)'C', (byte)'K', 0, 0, 0, 2, 0, 0, 0, 0
-		//};
-		using var sha1 = System.Security.Cryptography.SHA1.Create();
-		var digest = sha1.ComputeHash(header);
-		var pack = new byte[header.Length + digest.Length];
-		Buffer.BlockCopy(header, 0, pack, 0, header.Length);
-		Buffer.BlockCopy(digest, 0, pack, header.Length, digest.Length);
-		return pack;
+		PackFile = CreateEmptyPack();
 	}
 
 	private byte[] CreateEmptyPack()
