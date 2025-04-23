@@ -1,0 +1,58 @@
+# FrontHouseGitServer
+
+FrontHouseGitServer is a .NET 8.0 web application designed to interact with AWS S3 services. It utilizes the AWS SDK for S3 and DotNetEnv for environment variable management.
+
+## Prerequisites
+
+- .NET 8.0 SDK
+- AWS account with S3 access
+
+## Setup
+
+1. Clone the repository to your local machine.
+2. Navigate to the project directory.
+3. Restore the required packages using the following command:
+   ```bash
+   dotnet restore
+   ```
+4. Build the project:
+   ```bash
+   dotnet build
+   ```
+
+## Configuration
+
+The application requires certain environment variables to be set. You can use a `.env` file to manage these settings. Below is an example of the required `.env` file:
+
+```plaintext
+GIT_AWS_ACCESS_KEY_ID=your_access_key_id
+GIT_AWS_SECRET_ACCESS_KEY=your_secret_access_key
+GIT_AWS_REGION=your_region
+GIT_MAIN_BUCKET_NAME=S3 bucket
+```
+
+- `GIT_AWS_ACCESS_KEY_ID`: Your AWS access key ID.
+- `GIT_AWS_SECRET_ACCESS_KEY`: Your AWS secret access key.
+- `GIT_AWS_REGION`: The AWS region where your S3 bucket is located.
+- `GIT_MAIN_BUCKET_NAME`: The name of your main S3 bucket.
+
+## Running the Application
+
+To run the application, use the following command:
+
+```bash
+dotnet run
+```
+
+## Dependencies
+
+- [AWSSDK.S3](https://www.nuget.org/packages/AWSSDK.S3/): AWS SDK for .NET to interact with S3.
+- [DotNetEnv](https://www.nuget.org/packages/DotNetEnv/): A simple .NET library to load environment variables from a `.env` file.
+
+## Contributing
+
+Contributions are welcome! Please fork the repository and submit a pull request.
+
+## License
+
+This project is licensed under the MIT License. 

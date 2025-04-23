@@ -128,7 +128,7 @@ namespace FrontHouseGitServer2
 				StartInfo = new ProcessStartInfo
 				{
 					FileName = "git",
-					Arguments = "show refs/heads/master:config.json",
+					Arguments = "show refs/heads/main:config.json",
 					WorkingDirectory = repoPath,
 					RedirectStandardOutput = true,
 					RedirectStandardError = true,

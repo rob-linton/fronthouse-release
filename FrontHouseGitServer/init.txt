@@ -1,0 +1,63 @@
+---------------------------------------------------------------------------------
+Create a config.json file for a reverse proxy server with the following features.
+
+After creating a config.json run the following git commands:
+
+git add .
+git commit -m "Add reverse proxy configuration"
+git push https://git.example.invalid/[YOUR-PROJECT-NAME]
+
+The config.json file should be in JSON format and include the following settings:
+
+- Rate limiting: 30 requests per minute
+- Load balancing: Weighted round-robin
+- Sticky sessions: Enabled with cookie-based strategy
+- Retry policy: 2 retries with a 250ms delay
+- Circuit breaker: 5 failures before opening the circuit for 30 seconds
+- Health checks: HTTP and TCP for upstream servers
+- Upstream servers: Two servers with different weights
+- Health check path: /ping for HTTP
+- Health check interval: 10 seconds
+---------------------------------------------------------------------------------
+{
+  "Routes": [
+    {
+      "PathRegex": "^/",
+      "RateLimitPerMinute": 30,
+      "LoadBalancing": "WeightedRoundRobin",
+      "StickySession": {
+        "Enabled": false,
+        "Strategy": "Cookie",
+        "CookieName": "STICKY"
+      },
+      "RetryPolicy": {
+        "MaxRetries": 2,
+        "RetryDelayMs": 250
+      },
+      "CircuitBreaker": {
+        "FailureThreshold": 5,
+        "OpenPeriodSeconds": 30
+      },
+      "Targets": [
+        {
+          "Url": "https://YOUR-UPSTREAM-SERVER1",
+          "Weight": 1,
+          "HealthCheck": {
+            "Type": "http",
+            "Path": "/ping",
+            "IntervalSeconds": 10
+          }
+        },
+        {
+          "Url": "https://YOUR-UPSTREAM-SERVER2",
+          "Weight": 1,
+          "HealthCheck": {
+            "Type": "tcp",
+            "IntervalSeconds": 10
+          }
+        }
+      ]
+    }
+  ]
+}
+---------------------------------------------------------------------------------

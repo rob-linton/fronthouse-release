@@ -206,8 +206,13 @@ git config --global http.https://yourserver.com/.extraHeader "X-Access-Token: yo
 
 git push https://localhost:63547/test
 
-GIT_TRACE_PACKET=1 
-GIT_TRACE_CURL=1
+cd cd c:\tmp\front-house-git2
+set GIT_TRACE_PACKET=1 
+set GIT_TRACE_CURL=1
+git clone http://localhost:5002/t1
+
+set GIT_TRACE_PACKET=0 
+set GIT_TRACE_CURL=0
 
 
 

@@ -181,7 +181,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			await Helper.WriteGitLogSideBand(ctx, $"Please record this for future access to this tenant");
 			await Helper.WriteGitLogSideBand(ctx, $"Append onto the tenant name. eg.");
 			await Helper.WriteGitLogSideBand(ctx, $"git push https://git.example.invalid/{tenantId}:{storedToken}");
-			await Helper.WriteGitLogSideBandSeperator(ctx);
+			//await Helper.WriteGitLogSideBandSeperator(ctx);
 		}
 
 		// Proceed with the existing logic
@@ -210,6 +210,15 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		// Unpack and inspect the contents
 		unpackDir = Path.Combine("/tmp", $"{tenantId}-repo");
 		Directory.CreateDirectory(unpackDir);
+
+		// Initialize a bare repository
+		var configProcess = new ProcessStartInfo("git", $"config --global init.defaultBranch main")
+		{
+			RedirectStandardOutput = true,
+			RedirectStandardError = true,
+			UseShellExecute = false
+		};
+		Process.Start(configProcess)?.WaitForExit();
 
 		// Initialize a bare repository
 		var initProcess = new ProcessStartInfo("git", $"init --bare {unpackDir}")
@@ -396,7 +405,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		// and its contents
 		try
 		{
-			Directory.Delete(unpackDir, true);
+			//Directory.Delete(unpackDir, true);
 		}
 		catch { }
 	}
