@@ -443,7 +443,7 @@ app.MapGet("/ping", async (HttpContext context) =>
 	await context.Response.WriteAsync(JsonConvert.SerializeObject(response));
 });
 
-app.Run("http://localhost:5002");
+app.Run();
 
 
 
