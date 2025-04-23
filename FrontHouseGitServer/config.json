@@ -21,10 +21,6 @@
         "FailureThreshold": 5,
         "OpenPeriodSeconds": 30
       },
-      "ClientCertificate": {
-        "CertPath": "./certs/client.pfx",
-        "CertPassword": "clientpassword"
-      },
       "Targets": [
         {
           "Url": "http://localhost:5001",

@@ -127,12 +127,14 @@ The api can share the .env file with fronthouse-processor
 # pull down docker images
 docker pull registry.invalid/example/fronthouse-api
 docker pull registry.invalid/example/fronthouse-processor
+docker pull registry.invalid/example/fronthouse-git-server
 
 # create the env file for the processor
 
 # run the containers
 docker run -d --rm --env-file .env registry.invalid/example/fronthouse-processor
 docker run -d --rm -p 5000:5000 --env-file .env registry.invalid/example/fronthouse-api
+
 
 # install nginx and certbot
 sudo apt install nginx certbot python3-certbot-nginx
