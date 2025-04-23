@@ -31,8 +31,8 @@ RUN rm -f FrontHouseGitServer.dbg
 # Set executable permissions
 RUN chmod +x FrontHouseGitServer
 
-EXPOSE 5002
-ENV ASPNETCORE_URLS=http://0.0.0.0:5002
+EXPOSE 5000
+ENV ASPNETCORE_URLS=http://0.0.0.0:5000
 
 ENTRYPOINT ["./FrontHouseGitServer"]
 
