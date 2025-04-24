@@ -108,6 +108,11 @@ public class ProxyConfig : INotifyPropertyChanged
 			config.Api.Token = EnvHelper.Get("TOKEN", string.Empty);
 		}
 
+		if (string.IsNullOrEmpty(config.Redis.ConnectionString))
+		{
+			config.Redis.ConnectionString = EnvHelper.Get("REDIS_CONNECTION", string.Empty);
+		}
+
 		RedisConnection = RedisConnectionFactory.GetConnection(config.Redis.ConnectionString);
 
 		foreach (var route in config.Routes)
@@ -120,9 +125,9 @@ public class ProxyConfig : INotifyPropertyChanged
 	// initial load entry point
 	public static async Task<ProxyConfig> LoadFromApi(string key, ILogger? logger = null)
 	{
-		// Simulate loading configuration from an API
+		// load configuration from an API
 		logger?.LogInformation($"Loading configuration from API: {key}");
-		var config = await ConfigLoader.LoadConfigAsync(key, logger);
+		var config = await LoadAsync(key, logger);
 		Current = config;
 		return config;
 	}

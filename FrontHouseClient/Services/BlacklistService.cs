@@ -53,7 +53,7 @@ public static class BlacklistService
 					Console.WriteLine($"  - Using cached data ({_remoteBlacklist.Count} URLs)");
 				}
 
-				await Task.Delay(TimeSpan.FromSeconds(60));
+				await Task.Delay(TimeSpan.FromSeconds(600));
 			}
 		});
 	}
