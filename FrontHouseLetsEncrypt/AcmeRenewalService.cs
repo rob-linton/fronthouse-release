@@ -18,7 +18,16 @@ public class AcmeRenewalService : BackgroundService
         {
             Console.WriteLine("🔄 Checking for cert renewal...");
             await _certManager.GetOrRenewCertificateAsync();
-            await Task.Delay(TimeSpan.FromHours(24), stoppingToken);
+
+            if (File.Exists("cert.pfx"))
+            {
+				await Task.Delay(TimeSpan.FromHours(24), stoppingToken);
+			}
+            else
+            {
+				await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+			}
+            
         }
     }
 }
