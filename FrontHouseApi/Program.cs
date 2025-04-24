@@ -31,7 +31,25 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
 
 // Register Amazon S3 client
 Console.WriteLine("📦 Configuring Amazon S3 client...");
-builder.Services.AddAWSService<IAmazonS3>();
+Console.WriteLine("📦 Configuring Amazon S3 client with custom credentials...");
+
+builder.Services.AddSingleton<IAmazonS3>(_ =>
+{
+	var accessKey = Environment.GetEnvironmentVariable("GIT_AWS_ACCESS_KEY_ID");
+	var secretKey = Environment.GetEnvironmentVariable("GIT_AWS_SECRET_ACCESS_KEY");
+	var region = Environment.GetEnvironmentVariable("GIT_AWS_REGION");
+
+	if (string.IsNullOrWhiteSpace(accessKey) || string.IsNullOrWhiteSpace(secretKey) || string.IsNullOrWhiteSpace(region))
+	{
+		throw new InvalidOperationException("Missing AWS credentials or region in environment variables.");
+	}
+
+	var credentials = new Amazon.Runtime.BasicAWSCredentials(accessKey, secretKey);
+	var regionEndpoint = Amazon.RegionEndpoint.GetBySystemName(region);
+
+	return new AmazonS3Client(credentials, regionEndpoint);
+});
+
 
 var app = builder.Build();
 
@@ -62,7 +80,16 @@ app.Use(async (context, next) =>
 	}
 
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	
+	
+	// ----------------------------------------------------------------------------
+	
+	
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+	// ----------------------------------------------------------------------------
+
+
+
 	var db = redis.GetDatabase();
 
 	var authResult = await AuthHelper.ValidateApiRequest(context, s3);
@@ -104,7 +131,7 @@ app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext cont
 
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
 
-	var bucketName = Environment.GetEnvironmentVariable("AWS_BUCKET_NAME") ?? "front-house-api";
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 	var objectKey = $"{key}/config.json";
 
 	if (context.Request.Method == "GET")
@@ -178,7 +205,7 @@ app.MapMethods("/admin/token/{key}", new[] { "GET", "POST", "DELETE" }, async (H
 	}
 
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	var bucketName = Environment.GetEnvironmentVariable("AWS_BUCKET_NAME") ?? "front-house-api";
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 	var objectKey = $"{key}/token.txt";
 
 	if (context.Request.Method == "GET")

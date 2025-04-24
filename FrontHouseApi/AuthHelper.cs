@@ -28,7 +28,7 @@ namespace FrontHouse
 				return new AuthResult { IsValid = false, ErrorMessage = "API token or key is missing." };
 			}
 
-			var bucketName = Environment.GetEnvironmentVariable("AWS_BUCKET_NAME") ?? "front-house-api";
+			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 			var folder = apiKey.ToString(); // top-level folder in the bucket
 			var objectKey = $"{folder}/token.txt";
 
