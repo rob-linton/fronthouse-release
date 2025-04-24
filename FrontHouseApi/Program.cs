@@ -92,21 +92,20 @@ app.Use(async (context, next) =>
 // Config API
 app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext context, string key) =>
 {
-	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-
-	// 🔐 Admin check still required for POST
-	var isAdmin = AuthHelper.IsAdmin(context);
-
-	// 🔑 Folder name is taken from X-API-Key header
-	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey))
+	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
 	{
-		context.Response.StatusCode = 403;
-		await context.Response.WriteAsync("Missing X-API-Key header.");
-		return;
+		if (!AuthHelper.IsAdmin(context))
+		{
+			context.Response.StatusCode = 403;
+			await context.Response.WriteAsync("Admin token required.");
+			return;
+		}
 	}
 
+	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+
 	var bucketName = Environment.GetEnvironmentVariable("AWS_BUCKET_NAME") ?? "front-house-api";
-	var objectKey = $"{apiKey}/config.json";
+	var objectKey = $"{key}/config.json";
 
 	if (context.Request.Method == "GET")
 	{
@@ -124,7 +123,7 @@ app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext cont
 			context.Response.ContentType = "application/json";
 			await context.Response.WriteAsync(contents);
 		}
-		catch (Amazon.S3.AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+		catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
 		{
 			context.Response.StatusCode = 404;
 			await context.Response.WriteAsync("Config not found.");
@@ -137,7 +136,7 @@ app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext cont
 	}
 	else if (context.Request.Method == "POST")
 	{
-		if (!isAdmin)
+		if (!AuthHelper.IsAdmin(context))
 		{
 			context.Response.StatusCode = 403;
 			await context.Response.WriteAsync("Admin token required to update config.");
@@ -166,80 +165,98 @@ app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext cont
 
 
 // Admin Token Management (still uses Redis)
-app.MapMethods("/admin/tokens", new[] { "GET", "POST", "DELETE" }, async (HttpContext context) =>
+app.MapMethods("/admin/token/{key}", new[] { "GET", "POST", "DELETE" }, async (HttpContext context, string key) =>
 {
-	if (!AuthHelper.IsAdmin(context))
+	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
 	{
-		context.Response.StatusCode = 403;
-		await context.Response.WriteAsync("Admin token required.");
-		return;
+		if (!AuthHelper.IsAdmin(context))
+		{
+			context.Response.StatusCode = 403;
+			await context.Response.WriteAsync("Admin token required.");
+			return;
+		}
 	}
 
-	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
-	var db = redis.GetDatabase();
+	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+	var bucketName = Environment.GetEnvironmentVariable("AWS_BUCKET_NAME") ?? "front-house-api";
+	var objectKey = $"{key}/token.txt";
 
 	if (context.Request.Method == "GET")
 	{
-		var entries = await db.HashGetAllAsync("apiTokens");
-		var result = entries.ToDictionary(e => e.Name.ToString(), e => e.Value.ToString());
-		var json = JsonConvert.SerializeObject(result, Formatting.Indented);
-		context.Response.ContentType = "application/json";
-		await context.Response.WriteAsync(json);
+		try
+		{
+			var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
+			{
+				BucketName = bucketName,
+				Key = objectKey
+			});
+
+			using var reader = new StreamReader(response.ResponseStream);
+			var token = await reader.ReadToEndAsync();
+
+			context.Response.ContentType = "text/plain";
+			await context.Response.WriteAsync(token);
+		}
+		catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+		{
+			context.Response.StatusCode = 404;
+			await context.Response.WriteAsync("Token not found.");
+		}
+		catch (Exception ex)
+		{
+			context.Response.StatusCode = 500;
+			await context.Response.WriteAsync($"Error loading token: {ex.Message}");
+		}
 	}
 	else if (context.Request.Method == "POST")
 	{
-		var body = await new StreamReader(context.Request.Body).ReadToEndAsync();
-		var obj = JsonConvert.DeserializeObject<Dictionary<string, string>>(body);
+		var token = await new StreamReader(context.Request.Body).ReadToEndAsync();
 
-		if (obj != null && obj.TryGetValue("token", out var token) && obj.TryGetValue("key", out var key))
+		try
 		{
-			await db.HashSetAsync("apiTokens", token, key);
-
-			if (obj.TryGetValue("expires", out var expires) && DateTime.TryParse(expires, out var expiry))
+			var putRequest = new Amazon.S3.Model.PutObjectRequest
 			{
-				await db.HashSetAsync("tokenExpirations", token, expiry.ToString("o"));
-			}
+				BucketName = bucketName,
+				Key = objectKey,
+				ContentBody = token
+			};
+
+			await s3.PutObjectAsync(putRequest);
 
 			context.Response.StatusCode = 201;
-			await context.Response.WriteAsync("Token added.");
+			await context.Response.WriteAsync("Token updated.");
 		}
-		else
+		catch (Exception ex)
 		{
-			context.Response.StatusCode = 400;
-			await context.Response.WriteAsync("Invalid request payload.");
+			context.Response.StatusCode = 500;
+			await context.Response.WriteAsync($"Error updating token: {ex.Message}");
 		}
 	}
 	else if (context.Request.Method == "DELETE")
 	{
-		var body = await new StreamReader(context.Request.Body).ReadToEndAsync();
-		var obj = JsonConvert.DeserializeObject<Dictionary<string, string>>(body);
-
-		if (obj != null && obj.TryGetValue("token", out var token))
+		try
 		{
-			await db.HashDeleteAsync("apiTokens", token);
-			await db.HashDeleteAsync("tokenExpirations", token);
+			await s3.DeleteObjectAsync(new Amazon.S3.Model.DeleteObjectRequest
+			{
+				BucketName = bucketName,
+				Key = objectKey
+			});
+
 			await context.Response.WriteAsync("Token deleted.");
 		}
-		else
+		catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
 		{
-			context.Response.StatusCode = 400;
-			await context.Response.WriteAsync("Token field is required.");
+			context.Response.StatusCode = 404;
+			await context.Response.WriteAsync("Token not found.");
+		}
+		catch (Exception ex)
+		{
+			context.Response.StatusCode = 500;
+			await context.Response.WriteAsync($"Error deleting token: {ex.Message}");
 		}
 	}
 });
 
-// Lookup endpoints
-app.MapGet("/lookup", async (HttpContext context) =>
-{
-	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
-	var db = redis.GetDatabase();
-	var members = await db.SetMembersAsync("lookupUrls");
-	var result = members.Select(m => m.ToString()).ToList();
-	var json = JsonConvert.SerializeObject(result, Formatting.Indented);
-
-	context.Response.ContentType = "application/json";
-	await context.Response.WriteAsync(json);
-});
 
 app.MapGet("/lookup/ips", async (HttpContext context) =>
 {
@@ -310,3 +327,4 @@ app.MapGet("/ping", async (HttpContext context) =>
 });
 
 app.Run();
+
