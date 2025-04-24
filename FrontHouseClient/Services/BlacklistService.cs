@@ -13,7 +13,7 @@ public static class BlacklistService
 	private static string _token = string.Empty;
 	private static double _blockThreshold = 0.5;
 	private static double _hardBlockThreshold = 0.2;
-	private static string _mode = "training";
+	
 	private static string ClientPrefix => $"{_key}:";
 	private static IConnectionMultiplexer _redis => ProxyConfig.RedisConnection!;
 
@@ -25,10 +25,8 @@ public static class BlacklistService
 		_hardBlockThreshold = EnvHelper.GetDouble("BLOCK_HARD_THRESHOLD", 0.2);
 
 		await RefreshRemoteBlacklistAsync();
-		await RefreshModeAsync();
-
 		StartAutoRefresh();
-		StartModeCheck();
+		
 	}
 
 	private static void StartAutoRefresh()
@@ -54,20 +52,6 @@ public static class BlacklistService
 				}
 
 				await Task.Delay(TimeSpan.FromSeconds(600));
-			}
-		});
-	}
-
-	private static void StartModeCheck()
-	{
-		Task.Run(async () =>
-		{
-			while (true)
-			{
-				try { await RefreshModeAsync(); }
-				catch (Exception ex) { Console.WriteLine($"[Mode Check] Refresh failed: {ex.Message}"); }
-
-				await Task.Delay(RefreshInterval);
 			}
 		});
 	}
@@ -155,26 +139,7 @@ public static class BlacklistService
 		}
 	}
 
-	private static async Task RefreshModeAsync()
-	{
-		var db = _redis.GetDatabase();
-		var key = $"{ClientPrefix}config:mode";
-		var modeVal = await db.StringGetAsync(key);
-
-		if (string.IsNullOrWhiteSpace(modeVal))
-		{
-			_mode = "training";
-			await db.StringSetAsync(key, _mode); // never expires
-			Console.WriteLine($"[Config] Mode key not found. Defaulting to 'training' and setting in Redis.");
-		}
-		else
-		{
-			_mode = modeVal!;
-			Console.WriteLine($"[Config] Mode loaded from Redis as '{_mode}' at {DateTime.Now}");
-		}
-	}
-
-	public static bool IsTrainingMode() => _mode == "training";
+	public static bool IsTrainingMode() => ProxyConfig.Current!.Mode == "training";
 
 	public static async Task UpdateLocalListsAsync(string path, bool isSuccess)
 	{
