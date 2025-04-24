@@ -201,7 +201,6 @@ git commit -m "initial commit"
 
 git config --global http.sslVerify false
 
-git config --global http.https://yourserver.com/.extraHeader "X-Access-Token: yourtoken"
 
 
 git push https://localhost:63547/test
