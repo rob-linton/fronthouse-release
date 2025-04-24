@@ -288,6 +288,11 @@ public class AppConfigValidator : AbstractValidator<AppConfig>
 		RuleFor(x => x)
 			.Must(x => !(x.Tls != null && x.SslCertPath != null))
 			.WithMessage("Cannot specify both TLS object and legacy SslCertPath.");
+
+		RuleFor(x => x.Mode)
+			.NotEmpty()
+			.Must(mode => mode == "training" || mode == "production")
+			.WithMessage("Mode must be either 'training' or 'production'");
 	}
 
 	private static bool HaveUniqueRoutePatterns(AppConfig config)

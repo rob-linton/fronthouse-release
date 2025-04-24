@@ -73,4 +73,6 @@ public class AppConfig
     // Legacy SSL properties for backward compatibility
     public string? SslCertPath { get; set; }
     public string? SslCertPassword { get; set; }
+
+    public string Mode { get; set; } = "training"; // Default to 'training'
 } 
