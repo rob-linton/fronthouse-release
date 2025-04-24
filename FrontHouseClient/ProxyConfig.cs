@@ -145,9 +145,30 @@ public class ProxyConfig : INotifyPropertyChanged
 
 	public static void WatchConfigFromApi(string key, ILogger? logger = null)
 	{
-		// Simulate watching configuration changes from an API
 		logger?.LogInformation($"Watching configuration changes from API: {key}");
-		// Implement logic to watch for changes from the API if needed
+
+		var cancellationTokenSource = new CancellationTokenSource();
+		var token = cancellationTokenSource.Token;
+
+		Task.Run(async () =>
+		{
+			while (!token.IsCancellationRequested)
+			{
+				try
+				{
+					var newConfig = await LoadAsync(key, logger);
+					Current = newConfig;
+					logger?.LogInformation("Configuration updated from API.");
+					Console.WriteLine("Configuration updated from API.");
+				}
+				catch (Exception ex)
+				{
+					logger?.LogError(ex, "Error updating configuration from API.");
+				}
+
+				await Task.Delay(TimeSpan.FromMinutes(2), token);
+			}
+		}, token);
 	}
 
 	public static void StartHealthChecks()
