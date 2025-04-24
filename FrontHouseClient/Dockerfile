@@ -7,31 +7,41 @@ RUN apt-get update && \
     apt-get install -y clang zlib1g-dev libkrb5-dev && \
     rm -rf /var/lib/apt/lists/*
 
-#COPY . ./
+# Copy source code
 COPY FrontHouseClient ./FrontHouseClient 
 COPY FrontHouse.Common ./FrontHouse.Common
 
-RUN cd FrontHouseClient; dotnet restore; dotnet publish FrontHouseClient.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o /app/out
+# Build and publish FrontHouseClient
+RUN cd FrontHouseClient && \
+    dotnet restore && \
+    dotnet publish FrontHouseClient.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o /app/out
 
 # --------- RUNTIME STAGE ---------
 FROM ubuntu:22.04 AS runtime
 WORKDIR /app
 
-# Install SSL dependencies for HTTPS
+# Install Redis and SSL dependencies
 RUN apt-get update && \
-    apt-get install -y ca-certificates libssl3 && \
+    apt-get install -y ca-certificates libssl3 redis-server && \
     rm -rf /var/lib/apt/lists/*
 
 # Copy AOT build output
 COPY --from=build /app/out/ ./
 
-# Remove debug symbol file
+# Copy custom Redis configuration
+COPY FrontHouseClient/redis.conf /etc/redis/redis.conf
+
+# Copy env-production to .env
+COPY FrontHouseClient/env-production .env
+
+# Clean up debug symbols
 RUN rm -f FrontHouseClient.dbg
 
-# Set executable permissions
+# Ensure the binary is executable
 RUN chmod +x FrontHouseClient
 
+# Expose app
 EXPOSE 5000
 
-ENTRYPOINT ["./FrontHouseClient"]
-
+# Run both Redis (with config) and FrontHouseClient
+ENTRYPOINT ["/bin/bash", "-c", "redis-server /etc/redis/redis.conf & ./FrontHouseClient"]
