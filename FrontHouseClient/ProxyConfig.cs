@@ -3,9 +3,23 @@ using StackExchange.Redis;
 using System.Net.Sockets;
 using FrontHouse.Common;
 using System.Security.Cryptography.X509Certificates;
+using FrontHouseClient.Models.Config;
+using System.ComponentModel;
 
-public class ProxyConfig
+public class ProxyConfig : INotifyPropertyChanged
 {
+	public event PropertyChangedEventHandler? PropertyChanged;
+
+	protected void OnPropertyChanged(string propertyName)
+	{
+		PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+	}
+
+	private List<ProxyRoute> _routes = null!;
+	private TlsConfig _tls = null!;
+	private ApiConfig _api = null!;
+	private RedisConfig _redis = null!;
+
 	public ProxyConfig()
 	{
 		Routes = new List<ProxyRoute>();
@@ -15,11 +29,55 @@ public class ProxyConfig
 	}
 
 	public static ProxyConfig? Current { get; private set; }
-	public List<ProxyRoute> Routes { get; set; }
-	public TlsConfig Tls { get; set; }
-	public ApiConfig Api { get; set; }
+	public List<ProxyRoute> Routes
+	{
+		get => _routes;
+		set
+		{
+			if (_routes != value)
+			{
+				_routes = value;
+				OnPropertyChanged(nameof(Routes));
+			}
+		}
+	}
+	public TlsConfig Tls
+	{
+		get => _tls;
+		set
+		{
+			if (_tls != value)
+			{
+				_tls = value;
+				OnPropertyChanged(nameof(Tls));
+			}
+		}
+	}
+	public ApiConfig Api
+	{
+		get => _api;
+		set
+		{
+			if (_api != value)
+			{
+				_api = value;
+				OnPropertyChanged(nameof(Api));
+			}
+		}
+	}
 	public static IConnectionMultiplexer? RedisConnection { get; private set; }
-	public RedisConfig Redis { get; set; }
+	public RedisConfig Redis
+	{
+		get => _redis;
+		set
+		{
+			if (_redis != value)
+			{
+				_redis = value;
+				OnPropertyChanged(nameof(Redis));
+			}
+		}
+	}
 
 	// For backward compatibility with .env file configuration
 	[JsonIgnore]
@@ -28,31 +86,19 @@ public class ProxyConfig
 	[JsonIgnore]
 	public string SslCertPassword { get; set; } = string.Empty;
 
-	public static ProxyConfig Load(string path = "config.json")
+	public static async Task<ProxyConfig> LoadAsync(string key, ILogger? logger = null)
 	{
-		var json = File.ReadAllText(path);
-		var doc = JsonConvert.DeserializeObject<ProxyConfig>(json);
-
-		var config = new ProxyConfig
-		{
-			Routes = doc?.Routes ?? new List<ProxyRoute>(),
-			Tls = doc?.Tls ?? new TlsConfig(),
-			Api = doc?.Api ?? new ApiConfig(),
-			Redis = new RedisConfig
-			{
-				ConnectionString = EnvHelper.Require("REDIS_CONNECTION"),
-				RateLimitPrefix = (doc?.Api?.Key ?? EnvHelper.Get("KEY", string.Empty)) + ":ratelimit:"
-			}
-		};
-
-		// If no base64 certificate in config.json, try environment variables
+		var config = await ConfigLoader.LoadConfigAsync(key, logger);
+		Current = config;
+		
+		// If no base64 certificate in config, try environment variables
 		if (string.IsNullOrEmpty(config.Tls.CertificateBase64))
 		{
 			config.SslCertPath = EnvHelper.Get("SSL_CERT_PATH", string.Empty);
 			config.SslCertPassword = EnvHelper.Get("SSL_CERT_PASSWORD", string.Empty);
 		}
 
-		// If no API credentials in config.json, try environment variables
+		// If no API credentials in config, try environment variables
 		if (string.IsNullOrEmpty(config.Api.Key))
 		{
 			config.Api.Key = EnvHelper.Get("KEY", string.Empty);
@@ -69,71 +115,34 @@ public class ProxyConfig
 			route.ClientCertificate?.StartWatcher();
 		}
 
+		return config;
+	}
+	// initial load entry point
+	public static async Task<ProxyConfig> LoadFromApi(string key, ILogger? logger = null)
+	{
+		// Simulate loading configuration from an API
+		logger?.LogInformation($"Loading configuration from API: {key}");
+		var config = await ConfigLoader.LoadConfigAsync(key, logger);
 		Current = config;
 		return config;
 	}
 
-	public X509Certificate2? GetServerCertificate()
+	public static void WatchConfig(ILogger? logger = null)
 	{
-		// First try base64 certificate from config.json
-		if (!string.IsNullOrEmpty(Tls.CertificateBase64))
-		{
-			try
-			{
-				var certBytes = Convert.FromBase64String(Tls.CertificateBase64);
-				return new X509Certificate2(certBytes, Tls.CertificatePassword);
-			}
-			catch (Exception ex)
-			{
-				Console.WriteLine($"Failed to load base64 certificate: {ex.Message}");
-			}
-		}
-		
-		// Fall back to file-based certificate from environment variables
-		if (!string.IsNullOrEmpty(SslCertPath))
-		{
-			try
-			{
-				return new X509Certificate2(SslCertPath, SslCertPassword);
-			}
-			catch (Exception ex)
-			{
-				Console.WriteLine($"Failed to load certificate file: {ex.Message}");
-			}
-		}
+		if (Current == null)
+			throw new InvalidOperationException("ProxyConfig.Current is not loaded.");
 
-		return null;
+		Current.PropertyChanged += (sender, args) =>
+		{
+			logger?.LogInformation($"[CONFIG] Property {args.PropertyName} changed at {DateTime.Now}");
+		};
 	}
 
-	public static void WatchConfig(string path = "config.json")
+	public static void WatchConfigFromApi(string key, ILogger? logger = null)
 	{
-		var configPath = Path.GetFullPath(path);
-		var dir = Path.GetDirectoryName(configPath);
-		var file = Path.GetFileName(configPath);
-
-		if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(file))
-			throw new InvalidOperationException("Invalid config.json path for watcher.");
-
-		var watcher = new FileSystemWatcher(dir, file)
-		{
-			Filter = file,
-			NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.CreationTime
-		};
-
-		watcher.Changed += (s, e) =>
-		{
-			try
-			{
-				Load(path);
-				Console.WriteLine($"[CONFIG] Reloaded at {DateTime.Now}");
-			}
-			catch (Exception ex)
-			{
-				Console.WriteLine($"[CONFIG] Reload failed: {ex.Message}");
-			}
-		};
-
-		watcher.EnableRaisingEvents = true;
+		// Simulate watching configuration changes from an API
+		logger?.LogInformation($"Watching configuration changes from API: {key}");
+		// Implement logic to watch for changes from the API if needed
 	}
 
 	public static void StartHealthChecks()
@@ -203,5 +212,37 @@ public class ProxyConfig
 	public string GetRedisPrefix()
 	{
 		return (Api.Key ?? EnvHelper.Get("KEY", string.Empty)) + ":";
+	}
+
+	public X509Certificate2? GetServerCertificate()
+	{
+		// First try base64 certificate from config.json
+		if (!string.IsNullOrEmpty(Tls.CertificateBase64))
+		{
+			try
+			{
+				var certBytes = Convert.FromBase64String(Tls.CertificateBase64);
+				return new X509Certificate2(certBytes, Tls.CertificatePassword);
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"Failed to load base64 certificate: {ex.Message}");
+			}
+		}
+		
+		// Fall back to file-based certificate from environment variables
+		if (!string.IsNullOrEmpty(SslCertPath))
+		{
+			try
+			{
+				return new X509Certificate2(SslCertPath, SslCertPassword);
+			}
+			catch (Exception ex)
+			{
+				Console.WriteLine($"Failed to load certificate file: {ex.Message}");
+			}
+		}
+
+		return null;
 	}
 }

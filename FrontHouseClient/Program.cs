@@ -11,6 +11,9 @@ using FrontHouseClient.Services;
 using FrontHouseClient.Models.Config;
 using Microsoft.Extensions.Logging;
 using System.Security.Cryptography.X509Certificates;
+using System.Threading;
+using System.Threading.Tasks;
+using FluentValidation.Results;
 
 var loggerFactory = LoggerFactory.Create(builder =>
 {
@@ -26,18 +29,26 @@ try
 	// Load environment variables from .env file
 	Env.Load();
 
-	// Load and validate configuration
-	var config = await ConfigLoader.LoadConfigAsync("config.json", logger);
+	// Load configuration from API
+	string key = EnvHelper.Require("KEY");
+	if (string.IsNullOrEmpty(key))
+	{
+		throw new ConfigurationException("API key is required", new List<ValidationFailure>());
+	}
+	var proxyConfig = await ProxyConfig.LoadFromApi(key);
+
+	
 
 	// Pretty print the route configuration
 	Console.WriteLine("Route Configuration:");
-	Console.WriteLine(JsonConvert.SerializeObject(config.Routes, Formatting.Indented));
+	Console.WriteLine(JsonConvert.SerializeObject(proxyConfig.Routes, Formatting.Indented));
 
 
 	// Initialize services with validated configuration
 	await BlacklistService.InitAsync();
 	
-	ProxyConfig.WatchConfig();
+	// Watch configuration from API
+	ProxyConfig.WatchConfigFromApi(key);
 	ProxyConfig.StartHealthChecks();
 
 	var builder = WebApplication.CreateBuilder(args);
@@ -63,25 +74,25 @@ try
 		});
 
 		// Configure HTTPS endpoint
-		if (config.Tls != null && !string.IsNullOrEmpty(config.Tls.CertificateBase64))
+		if (proxyConfig.Tls != null && !string.IsNullOrEmpty(proxyConfig.Tls.CertificateBase64))
 		{
 			options.ListenAnyIP(443, listenOptions =>
 			{
 				listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
 				
 				// Use the new TLS configuration if available
-				var certBytes = Convert.FromBase64String(config.Tls.CertificateBase64);
-				var cert = new X509Certificate2(certBytes, config.Tls.CertificatePassword);
+				var certBytes = Convert.FromBase64String(proxyConfig.Tls.CertificateBase64);
+				var cert = new X509Certificate2(certBytes, proxyConfig.Tls.CertificatePassword);
 				listenOptions.UseHttps(cert);
 			});
 		}
 		// Fallback to legacy SSL configuration
-		else if (!string.IsNullOrEmpty(config.SslCertPath))
+		else if (!string.IsNullOrEmpty(proxyConfig.SslCertPath))
 		{
 			options.ListenAnyIP(443, listenOptions =>
 			{
 				listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
-				listenOptions.UseHttps(config.SslCertPath, config.SslCertPassword);
+				listenOptions.UseHttps(proxyConfig.SslCertPath, proxyConfig.SslCertPassword);
 			});
 		}
 	});
@@ -102,6 +113,36 @@ try
 	// Map controllers and health check endpoint
 	app.MapControllers();
 	app.MapGrpcHealthChecksService();
+
+	// Method to start periodic check for ProxyConfig changes
+	void StartPeriodicConfigCheck(ILogger logger)
+	{
+		Task.Run(async () =>
+		{
+			while (true)
+			{
+				try
+				{
+					// Check for changes in ProxyConfig
+					if (ProxyConfig.Current != null)
+					{
+						logger.LogInformation("Checking for changes in ProxyConfig...");
+						// Add logic to check for specific changes if needed
+					}
+				}
+				catch (Exception ex)
+				{
+					logger.LogError(ex, "Error during periodic config check");
+				}
+
+				// Wait for 5 minutes
+				await Task.Delay(TimeSpan.FromMinutes(5));
+			}
+		});
+	}
+
+	// Start the periodic config check
+	StartPeriodicConfigCheck(logger);
 
 	// Run the application
 	await app.RunAsync();

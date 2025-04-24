@@ -69,15 +69,21 @@ public static class ConfigLoader
             // Read and deserialize the response
             var jsonContent = await response.Content.ReadAsStringAsync();
             var config = JsonSerializer.Deserialize<ProxyConfig>(jsonContent, JsonOptions);
+			var appConfig = JsonSerializer.Deserialize<AppConfig>(jsonContent, JsonOptions);
 
-            if (config == null)
+			if (config == null)
             {
                 throw new ConfigurationException("Failed to deserialize configuration from API", new[] { new ValidationFailure("Config", "Deserialization returned null") });
             }
 
+            if (appConfig == null)
+            {
+                throw new ConfigurationException("Failed to deserialize AppConfig from API", new[] { new ValidationFailure("AppConfig", "Deserialization returned null") });
+            }
+
             // Validate configuration
             var validator = new AppConfigValidator();
-            var validationResult = await validator.ValidateAsync(config);
+            var validationResult = await validator.ValidateAsync(appConfig);
 
             if (!validationResult.IsValid)
             {
