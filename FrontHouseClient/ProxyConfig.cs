@@ -86,9 +86,9 @@ public class ProxyConfig : INotifyPropertyChanged
 	[JsonIgnore]
 	public string SslCertPassword { get; set; } = string.Empty;
 
-	public string Mode => Current?.AppConfig.Mode ?? "training";
+	public string Mode { get; set; } = "training";
 
-	public AppConfig AppConfig { get; set; } = new AppConfig();
+	//public AppConfig AppConfig { get; set; } = new AppConfig();
 
 	public static async Task<ProxyConfig> LoadAsync(string key, ILogger? logger = null)
 	{

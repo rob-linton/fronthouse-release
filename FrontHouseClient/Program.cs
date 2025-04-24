@@ -40,8 +40,8 @@ try
 	
 
 	// Pretty print the route configuration
-	Console.WriteLine("Route Configuration:");
-	Console.WriteLine(JsonConvert.SerializeObject(proxyConfig.Routes, Formatting.Indented));
+	Console.WriteLine("Configuration:");
+	Console.WriteLine(JsonConvert.SerializeObject(proxyConfig, Formatting.Indented));
 
 
 	// Initialize services with validated configuration
