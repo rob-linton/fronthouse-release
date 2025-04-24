@@ -76,11 +76,11 @@ public static class BlacklistService
 	{
 		try
 		{
-#if DEBUG
-			var apiUrl = "https://localhost:54353/lookup/urls";
-#else
+//#if DEBUG
+			//var apiUrl = "https://localhost:54353/lookup/urls";
+//#else
 			var apiUrl = "https://api.example.invalid/lookup/urls";
-#endif
+//#endif
 			Console.WriteLine($"🔄 Attempting to refresh blacklist from {apiUrl}");
 
 			var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);

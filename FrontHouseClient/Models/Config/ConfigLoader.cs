@@ -46,28 +46,38 @@ public static class ConfigLoader
     };
 
     public static async Task<ProxyConfig> LoadConfigAsync(
-        string configPath,
+        string configKey,
         ILogger? logger = null)
     {
         try
         {
-            // Check if file exists
-            if (!File.Exists(configPath))
+            // Create HttpClient
+            using var client = new HttpClient();
+
+            // Get API Key and Token from environment variables
+            var apiKey = EnvHelper.Require("KEY");
+            var apiToken = EnvHelper.Require("TOKEN");
+
+            // Set headers
+            client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+            client.DefaultRequestHeaders.Add("X-API-Token", apiToken);
+
+            // Fetch configuration from API
+            var response = await client.GetAsync($"https://api.example.invalid/config/{configKey}");
+            response.EnsureSuccessStatusCode();
+
+            // Read and deserialize the response
+            var jsonContent = await response.Content.ReadAsStringAsync();
+            var config = JsonSerializer.Deserialize<ProxyConfig>(jsonContent, JsonOptions);
+
+            if (config == null)
             {
-                var error = new ValidationFailure("ConfigFile", $"Configuration file not found at: {configPath}");
-                throw new ConfigurationException("Failed to load configuration", new[] { error });
+                throw new ConfigurationException("Failed to deserialize configuration from API", new[] { new ValidationFailure("Config", "Deserialization returned null") });
             }
 
-            // Load the configuration using ProxyConfig.Load
-            var config = ProxyConfig.Load(configPath);
-
-            // get the config contents
-            var jsonContent = await File.ReadAllTextAsync(configPath);
-			var appConfig = JsonSerializer.Deserialize<AppConfig>(jsonContent);
-
-			// Validate configuration
-			var validator = new AppConfigValidator();
-            var validationResult = await validator.ValidateAsync(appConfig!);
+            // Validate configuration
+            var validator = new AppConfigValidator();
+            var validationResult = await validator.ValidateAsync(config);
 
             if (!validationResult.IsValid)
             {
@@ -75,8 +85,8 @@ public static class ConfigLoader
                     "Configuration validation failed",
                     validationResult.Errors);
             }
-            
-            logger?.LogInformation("Configuration loaded and validated successfully from {ConfigPath}", configPath);
+
+            logger?.LogInformation("Configuration loaded and validated successfully from API");
             return config;
         }
         catch (ConfigurationException)
@@ -85,7 +95,7 @@ public static class ConfigLoader
         }
         catch (Exception ex)
         {
-            var error = new ValidationFailure("ConfigFile", $"Unexpected error: {ex.Message}");
+            var error = new ValidationFailure("Config", $"Unexpected error: {ex.Message}");
             throw new ConfigurationException("Failed to load configuration", new[] { error });
         }
     }
