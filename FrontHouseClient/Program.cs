@@ -70,7 +70,7 @@ try
 		// Configure HTTP endpoint
 		options.ListenAnyIP(80, listenOptions =>
 		{
-			listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
+			listenOptions.Protocols = HttpProtocols.Http1;
 		});
 
 		// Configure HTTPS endpoint

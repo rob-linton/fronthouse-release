@@ -41,6 +41,7 @@ RUN rm -f FrontHouseClient.dbg
 RUN chmod +x FrontHouseClient
 
 # Expose app
+ENV ASPNETCORE_URLS=http://0.0.0.0:5000
 EXPOSE 5000
 
 # Run both Redis (with config) and FrontHouseClient
