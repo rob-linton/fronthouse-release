@@ -12,7 +12,7 @@ public class AcmeCertManager
 {
     private readonly ChallengeStore _store;
     private const string Domain = "yourdomain.com";
-    private const string Email = "you@example.com";
+    private const string Email = "admin@example.invalid";
 
     public AcmeCertManager(ChallengeStore store)
     {
