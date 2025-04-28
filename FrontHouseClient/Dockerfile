@@ -42,5 +42,5 @@ RUN chmod +x ./startup.sh
 # ENV ASPNETCORE_URLS=http://0.0.0.0:5000
 # EXPOSE 5000
 
-ENTRYPOINT ["/startup.sh"]
+ENTRYPOINT ["./startup.sh"]
 #ENTRYPOINT ["/bin/bash"]
