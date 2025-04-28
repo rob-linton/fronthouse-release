@@ -150,6 +150,8 @@ public static class BlacklistService
 
 	public static async Task<BlockDecision> ShouldBlockAsync(string ip, string path)
 	{
+		Console.WriteLine($"*** => [Information] {path} from {ip}");
+
 		var db = _redis.GetDatabase();
 
 		if (IsTrainingMode())

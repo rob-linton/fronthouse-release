@@ -116,7 +116,7 @@ namespace FrontHouseClient
 
 					Console.WriteLine($"[CertLoader] Certificate file change detected. Reloading: {_watchedFilePath}");
 
-					var tempCert = new X509Certificate2(_watchedFilePath);
+					var tempCert = new X509Certificate2(_watchedFilePath, EnvHelper.Require("SSL_CERT_PASSWORD"));
 					_currentCertificate = tempCert;
 					_currentThumbprint = tempCert.Thumbprint;
 				}

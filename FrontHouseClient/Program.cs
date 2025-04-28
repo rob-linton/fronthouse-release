@@ -23,11 +23,16 @@ try
 {
 	Env.Load();
 
+	Console.WriteLine("--------------------------------------------------------------------------------");
+	Console.WriteLine($"FrontHouse Client v{VersionInfo.Version}");
+	Console.WriteLine($"Build Date (AEST): {VersionInfo.BuildDate}");
+	Console.WriteLine("--------------------------------------------------------------------------------");
+
 	var key = EnvHelper.Require("KEY");
 	var proxyConfig = await ProxyConfig.LoadFromApi(key);
 
-	Console.WriteLine("Configuration:");
-	Console.WriteLine(JsonConvert.SerializeObject(proxyConfig, Formatting.Indented));
+	//Console.WriteLine("Configuration:");
+	//Console.WriteLine(JsonConvert.SerializeObject(proxyConfig, Formatting.Indented));
 
 	await BlacklistService.InitAsync();
 	ProxyConfig.WatchConfigFromApi(key);
@@ -45,8 +50,22 @@ try
 	builder.Services.AddGrpcHealthChecks();
 	builder.Services.AddControllers();
 
+	builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+	builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);
+	builder.Logging.AddFilter("Microsoft.Kestrel", LogLevel.Warning);
+	builder.Logging.AddFilter("Grpc", LogLevel.Warning);
+	builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+	builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
+
 	builder.WebHost.ConfigureKestrel(options =>
 	{
+#if DEBUG
+		// Configure HTTP endpoint
+		options.ListenAnyIP(80, listenOptions =>
+		{
+			listenOptions.Protocols = HttpProtocols.Http1;
+		});
+#endif
 		options.ListenAnyIP(443, listenOptions =>
 		{
 			listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
@@ -55,12 +74,13 @@ try
 				httpsOptions.ServerCertificateSelector = (_, _) => Helpers.CertLoader.GetCurrentCertificate();
 			});
 		});
+		options.Limits.MaxRequestBodySize = null; // No limit
+		options.Limits.MaxRequestLineSize = 8192; // 8 KB
+		options.Limits.MaxRequestBufferSize = 1048576; // 1 MB
+		options.Limits.MaxResponseBufferSize = 1048576; // 1 MB
 	});
 
 	var app = builder.Build();
-
-	Console.WriteLine($"FrontHouse Client v{VersionInfo.Version}");
-	Console.WriteLine($"Build Date (AEST): {VersionInfo.BuildDate}");
 
 	app.UseRouting();
 	app.UseWebSockets();
