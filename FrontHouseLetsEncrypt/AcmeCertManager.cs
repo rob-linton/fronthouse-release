@@ -19,7 +19,7 @@ public class AcmeCertManager
         _store = store;
     }
 
-    public async Task<X509Certificate2> GetOrRenewCertificateAsync()
+    public async Task GetOrRenewCertificateAsync()
     {
         Console.WriteLine("Getting cert for " + Domain + "...");
         // show email and domain
@@ -35,7 +35,7 @@ public class AcmeCertManager
             if (certLocal.NotAfter > DateTime.UtcNow.AddDays(7) && commonName != "localhost")
             {
                 Console.WriteLine("Cert is valid, no need to renew.");
-                return certLocal;
+                return;
             }
         }
 
@@ -60,7 +60,7 @@ public class AcmeCertManager
             if (count > 10)
 			{
 				Console.WriteLine("Challenge validation timed out, trying again in 2 minutes");
-				return null;
+				return;
 			}
         }
 
@@ -86,6 +86,6 @@ public class AcmeCertManager
 		var pfx = cert.ToPfx(certKey);
         File.WriteAllBytes(certFile, pfx.Build(Domain, certPassword));
 
-        return new X509Certificate2(certFile, certPassword, X509KeyStorageFlags.Exportable);
+        return;
     }
 }
