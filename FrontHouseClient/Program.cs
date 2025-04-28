@@ -88,7 +88,7 @@ try
 	{
 		context.Response.OnStarting(() =>
 		{
-			context.Response.Headers["Server"] = "FrontHouse/1.0"; // 👈 your custom value
+			//context.Response.Headers["Server"] = "FrontHouse/1.0"; // 👈 your custom value
 			return Task.CompletedTask;
 		});
 
