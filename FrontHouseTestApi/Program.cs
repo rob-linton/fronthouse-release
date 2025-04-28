@@ -42,8 +42,8 @@ app.Map("{*url}", async context =>
 
 		// add headers
 		try { 
-			context.Response.Headers.Add("X-Header-1", "good1");
-			context.Response.Headers.Add("X-Header-2", "good2");
+			context.Response.Headers.Append("X-Header-1", "good1");
+			context.Response.Headers.Append("X-Header-2", "good2");
 		}
 		catch (Exception ex)
 		{
@@ -59,8 +59,8 @@ app.Map("{*url}", async context =>
 		// add headers
 		try
 		{
-			context.Response.Headers.Add("X-Header-1", "bad1");
-			context.Response.Headers.Add("X-Header-2", "bad2");
+			context.Response.Headers.Append("X-Header-1", "bad1");
+			context.Response.Headers.Append("X-Header-2", "bad2");
 		}
 		catch (Exception ex)
 		{
