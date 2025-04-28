@@ -6,19 +6,20 @@ using System;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var certPath = Environment.GetEnvironmentVariable("SSL_CERT_PATH") ?? "./certs/proxy.pfx";
-var certPassword = Environment.GetEnvironmentVariable("SSL_CERT_PASSWORD") ?? throw new InvalidOperationException("Set SSL_CERT_PASSWORD before issuing certificates.");
+//var certPath = Environment.GetEnvironmentVariable("SSL_CERT_PATH") ?? "./certs/proxy.pfx";
+//var certPassword = Environment.GetEnvironmentVariable("SSL_CERT_PASSWORD") ?? throw new InvalidOperationException("Set SSL_CERT_PASSWORD before issuing certificates.");
 
 // Load the certificate from the .pfx file
-var certificate = new X509Certificate2(certPath, certPassword);
+//var certificate = new X509Certificate2(certPath, certPassword);
 
 // Configure Kestrel to use the certificate
 builder.WebHost.ConfigureKestrel(options =>
 {
-    options.ConfigureHttpsDefaults(httpsOptions =>
-    {
-        httpsOptions.ServerCertificate = certificate;
-    });
+	options.ListenAnyIP(80);
+	//options.ConfigureHttpsDefaults(httpsOptions =>
+    // {
+    //     httpsOptions.ServerCertificate = certificate;
+    //});
 });
 
 // Add ACME services

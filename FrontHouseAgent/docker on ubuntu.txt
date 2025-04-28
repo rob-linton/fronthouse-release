@@ -245,6 +245,20 @@ RUN THE CLIENT IN PRODUCTION
 ----------------------------
 
 # run the client
-docker run -d -p 80:80 -p 443:443 -e DOMAIN=test.fronthouse.example.invalid -e EMAIL=admin@example.invalid registry.invalid/example/fronthouse-client
+docker run -d -p 80:80 -p 443:443 -e DOMAIN=test.fronthouse.example.invalid -e EMAIL=admin@example.invalid -e KEY=dev -e TOKEN=REPLACE_WITH_YOUR_OWN_VALUE registry.invalid/example/fronthouse-client
+
+OR
+
+Create a .env file with the following
+
+.env
+----
+DOMAIN=test.fronthouse.example.invalid
+EMAIL=admin@example.invalid
+KEY=dev
+TOKEN=REPLACE_WITH_YOUR_OWN_VALUE
+
+# and run the following command instead
+docker run -d -p 80:80 -p 443:443 --env-file .env registry.invalid/example/fronthouse-client
 
 

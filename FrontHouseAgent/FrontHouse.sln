@@ -10,6 +10,9 @@ EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseHoneyPot", "..\FrontHouseHoneyPot\FrontHouseHoneyPot.csproj", "{7C444455-D694-4829-905F-1F6FF85FA265}"
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseClient", "..\FrontHouseClient\FrontHouseClient.csproj", "{391EDEF3-BCB5-445A-B36F-2D12DAFF62CE}"
+	ProjectSection(ProjectDependencies) = postProject
+		{36FAB6EF-8BB7-42FB-A233-4A7F58FD45CE} = {36FAB6EF-8BB7-42FB-A233-4A7F58FD45CE}
+	EndProjectSection
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{91130499-75B1-4469-8EAD-558C6E0E2E1F}"
 	ProjectSection(SolutionItems) = preProject

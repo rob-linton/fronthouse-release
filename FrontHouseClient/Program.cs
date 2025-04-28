@@ -68,10 +68,10 @@ try
 	builder.WebHost.ConfigureKestrel(options =>
 	{
 		// Configure HTTP endpoint
-		options.ListenAnyIP(80, listenOptions =>
-		{
-			listenOptions.Protocols = HttpProtocols.Http1;
-		});
+		//options.ListenAnyIP(80, listenOptions =>
+		//{
+		//	listenOptions.Protocols = HttpProtocols.Http1;
+		//});
 
 		// Configure HTTPS endpoint
 		if (proxyConfig.Tls != null && !string.IsNullOrEmpty(proxyConfig.Tls.CertificateBase64))
