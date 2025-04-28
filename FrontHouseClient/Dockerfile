@@ -11,6 +11,7 @@ RUN apt-get update && \
 COPY FrontHouseClient ./FrontHouseClient 
 COPY FrontHouse.Common ./FrontHouse.Common
 
+
 # Build and publish FrontHouseClient
 RUN cd FrontHouseClient && \
     dotnet restore && \
@@ -30,6 +31,7 @@ COPY --from=build /app/out/ ./
 
 # Copy custom Redis configuration
 COPY FrontHouseClient/redis.conf /etc/redis/redis.conf
+COPY FrontHouseClient/certs/proxy.pfx /certs/proxy.pfx
 
 # Copy env-production to .env
 COPY FrontHouseClient/env-production .env

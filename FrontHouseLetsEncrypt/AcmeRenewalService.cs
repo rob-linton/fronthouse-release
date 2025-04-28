@@ -14,18 +14,21 @@ public class AcmeRenewalService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+
+		string Domain = Environment.GetEnvironmentVariable("DOMAIN") ?? "yourdomain.com";
         while (!stoppingToken.IsCancellationRequested)
         {
             Console.WriteLine("🔄 Checking for cert renewal...");
             await _certManager.GetOrRenewCertificateAsync();
 
-            if (File.Exists("cert.pfx"))
+            if (File.Exists($"./certs/{Domain}.ok"))
             {
+                Console.WriteLine("Cert is ok, no need to renew.");
 				await Task.Delay(TimeSpan.FromHours(24), stoppingToken);
 			}
             else
             {
-				await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+				await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
 			}
             
         }

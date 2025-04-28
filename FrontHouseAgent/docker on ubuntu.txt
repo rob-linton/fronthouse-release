@@ -118,6 +118,9 @@ docker pull registry.invalid/example/fronthouse-client
 # run the client in debug mode
 docker run -it -p 80:80 -p 443:443 -v /root/.env:/app/.env -v /root/config.json:/app/config.json -v /root/certs:/app/certs registry.invalid/example/fronthouse-client
 
+# run the letsEncrypt for debugging
+docker run -it --rm -e DOMAIN=test.fronthouse.example.invalid -e EMAIL=admin@example.invalid -p 80:80 -p 443:443 registry.invalid/example/fronthouse-lets-encrypt
+
 -----------------------------------------------------
 # installing the API & processor
 -----------------------------------------------------
@@ -236,3 +239,12 @@ git commit -m "ibitial version"
 git push https://git.example.invalid/[YOUR-PROJECT-NAME]
 
 git remote add fh http://localhost:5002/a5:hed62oia8u01ae2dmr21r4unsfu8bk42
+
+
+RUN THE CLIENT IN PRODUCTION
+----------------------------
+
+# run the client
+docker run -d -p 80:80 -p 443:443 -e DOMAIN=test.fronthouse.example.invalid -e EMAIL=admin@example.invalid registry.invalid/example/fronthouse-client
+
+

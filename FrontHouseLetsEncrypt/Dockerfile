@@ -23,6 +23,7 @@ RUN apt-get update && \
 
 # Copy AOT build output
 COPY --from=build /app/out/ ./
+COPY FrontHouseLetsEncrypt/certs/proxy.pfx ./certs/proxy.pfx
 
 # Remove debug symbol file
 RUN rm -f FrontHouseLetsEncrypt.dbg
@@ -37,3 +38,4 @@ EXPOSE 80 443
 ENV ASPNETCORE_URLS=http://0.0.0.0:80;https://0.0.0.0:443
 
 ENTRYPOINT ["./FrontHouseLetsEncrypt"]
+#ENTRYPOINT ["bash"]

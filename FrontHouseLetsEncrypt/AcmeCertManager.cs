@@ -1,4 +1,3 @@
-
 using Certes;
 using Certes.Acme;
 using Certes.Acme.Resource;
@@ -7,12 +6,13 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
+using System;
 
 public class AcmeCertManager
 {
     private readonly ChallengeStore _store;
-    private const string Domain = "yourdomain.com";
-    private const string Email = "admin@example.invalid";
+    private readonly string Domain = Environment.GetEnvironmentVariable("DOMAIN") ?? "yourdomain.com";
+    private readonly string Email = Environment.GetEnvironmentVariable("EMAIL") ?? "admin@example.invalid";
 
     public AcmeCertManager(ChallengeStore store)
     {
@@ -21,12 +21,22 @@ public class AcmeCertManager
 
     public async Task<X509Certificate2> GetOrRenewCertificateAsync()
     {
-        var certFile = "cert.pfx";
+        Console.WriteLine("Getting cert for " + Domain + "...");
+        // show email and domain
+        Console.WriteLine("Email: " + Email);
+
+        var certFile = Environment.GetEnvironmentVariable("SSL_CERT_PATH") ?? "./certs/proxy.pfx";
+        var certPassword = Environment.GetEnvironmentVariable("SSL_CERT_PASSWORD") ?? throw new InvalidOperationException("Set SSL_CERT_PASSWORD before issuing certificates.");
         if (File.Exists(certFile))
         {
-            var certLocal = new X509Certificate2(certFile, "password");
-            if (certLocal.NotAfter > DateTime.UtcNow.AddDays(7))
+            var certLocal = new X509Certificate2(certFile, certPassword);
+            var commonName = certLocal.GetNameInfo(X509NameType.SimpleName, false);
+
+            if (certLocal.NotAfter > DateTime.UtcNow.AddDays(7) && commonName != "localhost")
+            {
+                Console.WriteLine("Cert is valid, no need to renew.");
                 return certLocal;
+            }
         }
 
         var acme = new AcmeContext(WellKnownServers.LetsEncryptV2);
@@ -41,8 +51,20 @@ public class AcmeCertManager
         Console.WriteLine($"Challenge: http://{Domain}/.well-known/acme-challenge/{http.Token}");
 
         await http.Validate();
+        int count = 0;
         while ((await authz.Resource()).Status != AuthorizationStatus.Valid)
+        {
+            Console.WriteLine($"Waiting for challenge to be validated {count}/10...");
             await Task.Delay(2000);
+            count++;
+            if (count > 10)
+			{
+				Console.WriteLine("Challenge validation timed out, trying again in 2 minutes");
+				return null;
+			}
+        }
+
+        Console.WriteLine("Challenge validated!");
 
 		var certKey = KeyFactory.NewKey(KeyAlgorithm.RS256);
 		var csrInfo = new CsrInfo
@@ -52,10 +74,18 @@ public class AcmeCertManager
 
 		var cert = await order.Generate(csrInfo, certKey);
 
+        Console.WriteLine("Certificate generated!");
+
+		// write an empty file called ./certs/{Domain}.ok
+        var okFile = $"./certs/{Domain}.ok";
+        if (!File.Exists(okFile))
+		{
+			File.Create(okFile).Close();
+		}
 
 		var pfx = cert.ToPfx(certKey);
-        File.WriteAllBytes(certFile, pfx.Build(Domain, "changeit"));
+        File.WriteAllBytes(certFile, pfx.Build(Domain, certPassword));
 
-        return new X509Certificate2(certFile, "changeit", X509KeyStorageFlags.Exportable);
+        return new X509Certificate2(certFile, certPassword, X509KeyStorageFlags.Exportable);
     }
 }
