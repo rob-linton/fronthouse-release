@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Hosting;
+﻿using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Builder;
@@ -66,6 +66,8 @@ try
 			listenOptions.Protocols = HttpProtocols.Http1;
 		});
 #endif
+		options.AddServerHeader = false;
+
 		options.ListenAnyIP(443, listenOptions =>
 		{
 			listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
@@ -81,6 +83,17 @@ try
 	});
 
 	var app = builder.Build();
+	
+	app.Use(async (context, next) =>
+	{
+		context.Response.OnStarting(() =>
+		{
+			context.Response.Headers["Server"] = "FrontHouse/1.0"; // 👈 your custom value
+			return Task.CompletedTask;
+		});
+
+		await next();
+	});
 
 	app.UseRouting();
 	app.UseWebSockets();

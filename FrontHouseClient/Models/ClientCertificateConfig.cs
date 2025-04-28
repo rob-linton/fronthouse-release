@@ -19,7 +19,7 @@ public class ClientCertificateConfig
 	{
 		if (string.IsNullOrWhiteSpace(CertPath) || !File.Exists(CertPath))
 		{
-			Console.WriteLine("[mTLS] Skipping client certificate watcher — no valid cert path configured.");
+			//Console.WriteLine("[mTLS] Skipping client certificate watcher — no valid cert path configured.");
 			return;
 		}
 

@@ -39,11 +39,34 @@ app.Map("{*url}", async context =>
 	if (path.StartsWith("/good/"))
 	{
 		context.Response.StatusCode = 200;
+
+		// add headers
+		try { 
+			context.Response.Headers.Add("X-Header-1", "good1");
+			context.Response.Headers.Add("X-Header-2", "good2");
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"Error adding headers: {ex.Message}");
+		}
+
 		await context.Response.WriteAsync("OK");
 	}
 	else if (path.StartsWith("/bad/"))
 	{
 		context.Response.StatusCode = 400;
+
+		// add headers
+		try
+		{
+			context.Response.Headers.Add("X-Header-1", "bad1");
+			context.Response.Headers.Add("X-Header-2", "bad2");
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"Error adding headers: {ex.Message}");
+		}
+
 		await context.Response.WriteAsync("Bad Request");
 	}
 	else
