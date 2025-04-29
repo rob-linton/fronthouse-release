@@ -32,7 +32,15 @@ public class AcmeCertManager
             var certLocal = new X509Certificate2(certFile, certPassword);
             var commonName = certLocal.GetNameInfo(X509NameType.SimpleName, false);
 
-            if (certLocal.NotAfter > DateTime.UtcNow.AddDays(7) && commonName != "localhost")
+            // show domain values
+            Console.WriteLine("Domain: " + Domain);
+            Console.WriteLine("Cert Domain: " + commonName);
+            Console.WriteLine("Cert NotAfter: " + certLocal.NotAfter);
+            Console.WriteLine("Cert NotBefore: " + certLocal.NotBefore);
+            Console.WriteLine("Cert Thumbprint: " + certLocal.Thumbprint);
+            Console.WriteLine("Cert Subject: " + certLocal.Subject);
+
+            if (certLocal.NotAfter > DateTime.UtcNow.AddDays(7) && commonName == Domain)
             {
                 Console.WriteLine("Cert is valid, no need to renew.");
                 return;

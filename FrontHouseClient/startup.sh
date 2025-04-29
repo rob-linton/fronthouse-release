@@ -2,6 +2,7 @@
 
 # Ensure certs folder exists
 mkdir -p ./certs
+mkdir -p ./redis
 
 # Copy existing certs if volume is empty
 if [ -z "$(ls -A ./certs)" ]; then

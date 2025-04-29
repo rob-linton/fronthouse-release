@@ -26,6 +26,13 @@ builder.WebHost.ConfigureKestrel(options =>
 builder.Services.AddSingleton<AcmeCertManager>();
 builder.Services.AddHostedService<AcmeRenewalService>();
 
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.Kestrel", LogLevel.Warning);
+builder.Logging.AddFilter("Grpc", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
+
 // HTTP challenge middleware
 builder.Services.AddSingleton<ChallengeStore>();
 
