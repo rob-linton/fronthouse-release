@@ -9,7 +9,7 @@ public static class RedisConnectionFactory
 
     public static IConnectionMultiplexer GetConnection(string connectionString)
     {
-        Console.WriteLine($"🔌 Connecting to Redis: {connectionString}");
+        //Console.WriteLine($"🔌 Connecting to Redis: {connectionString}");
         
         lock (_lock)
         {
