@@ -19,6 +19,7 @@ public static class RedisConnectionFactory
                 {
                     var options = ParseConnectionString(connectionString);
                     Console.WriteLine($"📝 Redis configuration:");
+                    Console.WriteLine($"   - ConnectionString: {connectionString}");
                     Console.WriteLine($"   - Endpoints: {string.Join(", ", options.EndPoints.Select(e => e.ToString()))}");
                     Console.WriteLine($"   - SSL: {options.Ssl}");
                     Console.WriteLine($"   - AbortOnConnectFail: {options.AbortOnConnectFail}");
