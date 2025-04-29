@@ -21,9 +21,9 @@ public class AcmeCertManager
 
     public async Task GetOrRenewCertificateAsync()
     {
-        Console.WriteLine("Getting cert for " + Domain + "...");
+        Console.WriteLine("LetsEncrypt: Getting cert for " + Domain + "...");
         // show email and domain
-        Console.WriteLine("Email: " + Email);
+        Console.WriteLine("LetsEncrypt: Email: " + Email);
 
         var certFile = Environment.GetEnvironmentVariable("SSL_CERT_PATH") ?? "./certs/proxy.pfx";
         var certPassword = Environment.GetEnvironmentVariable("SSL_CERT_PASSWORD") ?? throw new InvalidOperationException("Set SSL_CERT_PASSWORD before issuing certificates.");
@@ -33,16 +33,16 @@ public class AcmeCertManager
             var commonName = certLocal.GetNameInfo(X509NameType.SimpleName, false);
 
             // show domain values
-            Console.WriteLine("Domain: " + Domain);
-            Console.WriteLine("Cert Domain: " + commonName);
-            Console.WriteLine("Cert NotAfter: " + certLocal.NotAfter);
-            Console.WriteLine("Cert NotBefore: " + certLocal.NotBefore);
-            Console.WriteLine("Cert Thumbprint: " + certLocal.Thumbprint);
-            Console.WriteLine("Cert Subject: " + certLocal.Subject);
+            Console.WriteLine("LetsEncrypt: Domain: " + Domain);
+            Console.WriteLine("LetsEncrypt: Cert Domain: " + commonName);
+            Console.WriteLine("LetsEncrypt: Cert NotAfter: " + certLocal.NotAfter);
+            Console.WriteLine("LetsEncrypt: Cert NotBefore: " + certLocal.NotBefore);
+            Console.WriteLine("LetsEncrypt: Cert Thumbprint: " + certLocal.Thumbprint);
+            Console.WriteLine("LetsEncrypt: Cert Subject: " + certLocal.Subject);
 
             if (certLocal.NotAfter > DateTime.UtcNow.AddDays(7) && commonName == Domain)
             {
-                Console.WriteLine("Cert is valid, no need to renew.");
+                Console.WriteLine("LetsEncrypt: Cert is valid, no need to renew.");
                 return;
             }
         }
@@ -56,23 +56,23 @@ public class AcmeCertManager
 
         _store.Save(http.Token, http.KeyAuthz);
 
-        Console.WriteLine($"Challenge: http://{Domain}/.well-known/acme-challenge/{http.Token}");
+        Console.WriteLine($"LetsEncrypt: Challenge: http://{Domain}/.well-known/acme-challenge/{http.Token}");
 
         await http.Validate();
         int count = 0;
         while ((await authz.Resource()).Status != AuthorizationStatus.Valid)
         {
-            Console.WriteLine($"Waiting for challenge to be validated {count}/10...");
+            Console.WriteLine($"LetsEncrypt: Waiting for challenge to be validated {count}/10...");
             await Task.Delay(2000);
             count++;
             if (count > 10)
 			{
-				Console.WriteLine("Challenge validation timed out, trying again in 2 minutes");
+				Console.WriteLine("LetsEncrypt: Challenge validation timed out, trying again in 2 minutes");
 				return;
 			}
         }
 
-        Console.WriteLine("Challenge validated!");
+        Console.WriteLine("LetsEncrypt: Challenge validated!");
 
 		var certKey = KeyFactory.NewKey(KeyAlgorithm.RS256);
 		var csrInfo = new CsrInfo
@@ -82,7 +82,7 @@ public class AcmeCertManager
 
 		var cert = await order.Generate(csrInfo, certKey);
 
-        Console.WriteLine("Certificate generated!");
+        Console.WriteLine("LetsEncrypt: Certificate generated!");
 
 		// write an empty file called ./certs/{Domain}.ok
         var okFile = $"./certs/{Domain}.ok";

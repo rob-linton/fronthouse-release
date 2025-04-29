@@ -1,4 +1,3 @@
-
 using Microsoft.Extensions.Hosting;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,12 +18,12 @@ public class AcmeRenewalService : BackgroundService
         {
             try
             {
-                Console.WriteLine("🔄 Checking for cert renewal...");
+                Console.WriteLine("LetsEncrypt: 🔄 Checking for cert renewal...");
                 await _certManager.GetOrRenewCertificateAsync();
 
                 if (File.Exists($"./certs/{Domain}.ok"))
                 {
-                    Console.WriteLine("Cert is ok, no need to renew.");
+                    Console.WriteLine("LetsEncrypt: Cert is ok, no need to renew.");
                     await Task.Delay(TimeSpan.FromHours(24), stoppingToken);
                 }
                 else
@@ -34,8 +33,8 @@ public class AcmeRenewalService : BackgroundService
             }
             catch (Exception ex)
 			{
-				Console.WriteLine($"Error renewing certificate: {ex.Message}");
-				Console.WriteLine("Waiting 190 minutes (3 and a bit hours) to try again...");
+				Console.WriteLine($"LetsEncrypt: Error renewing certificate: {ex.Message}");
+				Console.WriteLine("LetsEncrypt: Waiting 190 minutes (3 and a bit hours) to try again...");
 				await Task.Delay(TimeSpan.FromMinutes(190), stoppingToken);
 			}
         }
