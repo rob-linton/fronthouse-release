@@ -292,7 +292,7 @@ volumes:
 
   # check the logs
   docker logs fronthouse-client
-  docker compose logs fronthouse-client
+  docker compose logs fronthouse-client -f
 
   # check the redis data
   docker run -it --rm -v fronthouse_redis:/app/redis redis-cli -h localhost -p 6379

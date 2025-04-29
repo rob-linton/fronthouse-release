@@ -1,6 +1,4 @@
-﻿#!/bin/bash
-
-# Ensure certs folder exists
+﻿# Ensure certs folder exists
 mkdir -p ./certs
 mkdir -p ./redis
 
