@@ -115,6 +115,9 @@ namespace FrontHouseClient
 						return;
 
 					Console.WriteLine($"[CertLoader] Certificate file change detected. Reloading: {_watchedFilePath}");
+					
+					// Wait for the file to be fully written
+					Thread.Sleep(2000); // Adjust as necessary
 
 					var tempCert = new X509Certificate2(_watchedFilePath, EnvHelper.Require("SSL_CERT_PASSWORD"));
 					_currentCertificate = tempCert;

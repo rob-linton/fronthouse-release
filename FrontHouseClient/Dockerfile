@@ -23,24 +23,23 @@ FROM ubuntu:22.04 AS runtime
 WORKDIR /app
 
 RUN apt-get update && \
-    apt-get install -y ca-certificates libssl3 redis-server && \
+    apt-get install -y ca-certificates libssl3 redis-server bash && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app/out/ ./
 COPY FrontHouseClient/redis.conf /etc/redis/redis.conf
-COPY FrontHouseClient/certs ./certs
+COPY FrontHouseClient/certs ./certs-initial
 COPY FrontHouseClient/env-production .env
 
 RUN rm -f *.dbg
+RUN rm -f *.pdb
 RUN chmod +x FrontHouseClient FrontHouseLetsEncrypt
 
 # Startup script
 COPY FrontHouseClient/startup.sh ./startup.sh
 RUN chmod +x ./startup.sh
 
-# Expose ports (optional)
-# ENV ASPNETCORE_URLS=http://0.0.0.0:5000
-# EXPOSE 5000
 
-ENTRYPOINT ["./startup.sh"]
+ENTRYPOINT ["/bin/bash", "./startup.sh"]
+
 #ENTRYPOINT ["/bin/bash"]

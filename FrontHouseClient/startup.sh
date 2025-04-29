@@ -1,12 +1,12 @@
 ﻿#!/bin/bash
 
 # Ensure certs folder exists
-mkdir -p /certs
+mkdir -p ./certs
 
 # Copy existing certs if volume is empty
-if [ -z "$(ls -A /certs)" ]; then
+if [ -z "$(ls -A ./certs)" ]; then
     echo "📂 Certs volume empty. Populating initial certs..."
-    cp -r /app/certs/* /certs/
+    cp -r ./certs-initial/* ./certs/
 else
     echo "✅ Certs volume already populated."
 fi
