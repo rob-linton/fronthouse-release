@@ -28,7 +28,7 @@ class Program
 
 		AnsiConsole.Clear();
 
-		AnsiConsole.Write(new FigletText("Connection Stats")
+		AnsiConsole.Write(new FigletText("Front House")
 			.Centered()
 			.Color(Color.Blue));
 
@@ -49,9 +49,21 @@ class Program
 
 					var maxBarValue = Math.Max(totalSum, Math.Max(blockedSum, goodSum));
 
-					var blockedWidth = (int)Math.Round((double)blockedSum / maxBarValue * 60);
-					var goodWidth = (int)Math.Round((double)goodSum / maxBarValue * 60);
-					var totalWidth = (int)Math.Round((double)totalSum / maxBarValue * 60);
+					var containerWidth = 60.0;
+					int consoleWidth = AnsiConsole.Console.Profile.Width;
+					if (consoleWidth > 0)
+					{
+						containerWidth = (consoleWidth / 1.6) - 2; // Adjust for padding
+					}
+					// Replace this with the actual width of the enclosing container if available
+					// For example, you can use AnsiConsole.Console.Width to get the console width
+					// var containerWidth = AnsiConsole.Console.Width - 2; // Adjust for padding
+					// Ensure the width is not less than 1
+					//containerWidth = Math.Max(containerWidth, 1);
+
+					var blockedWidth = (int)Math.Round((double)blockedSum / maxBarValue * containerWidth);
+					var goodWidth = (int)Math.Round((double)goodSum / maxBarValue * containerWidth);
+					var totalWidth = (int)Math.Round((double)totalSum / maxBarValue * containerWidth);
 
 					var blockedChart = new BarChart()
 						.Width(blockedWidth)
@@ -71,7 +83,15 @@ class Program
 						.CenterLabel()
 						.AddItem("", Math.Round((double)totalSum / maxBarValue * 100), Color.Blue);
 
-					var charts = new Rows(blockedChart, goodChart, totalChart);
+					var leftPanelContent = new Rows(
+						new Panel(new Rows(blockedChart, goodChart, totalChart))
+							.Header("[bold yellow]Connection Overview[/]")
+							.Expand(),
+						new Panel(new Markup("[bold]More Stats[/]"))
+							.Header("[bold yellow]Additional Stats[/]")
+							.Expand()
+						
+					);
 
 					var table = new Table()
 						.AddColumn("[bold]IP[/]")
@@ -79,22 +99,33 @@ class Program
 						.AddColumn("[bold]Total[/]")
 						.AddColumn("[bold]Credibility[/]")
 						.Border(TableBorder.Rounded)
-						.BorderColor(Color.Grey);
+						.BorderColor(Color.Grey)
+						.Expand();
 
-					foreach (var item in data)
-					{
-						table.AddRow(
-							item.Ip,
-							item.Blocked.ToString(),
-							item.Total.ToString(),
-							item.Credibility.ToString("F2"));
-					}
+					// get the number of rows in the terminal
+					int maxRows = AnsiConsole.Console.Profile.Height - 15; // Adjust for header and footer
 
-					var layout = new Rows(
-						new Panel(charts).Header("[bold yellow]Connection Overview[/]").Expand(),
-						new Rule("[bold yellow]Details[/]").RuleStyle(Style.Parse("yellow")),
-						new Panel(table).Expand()
-					);
+					// sort data by total descending
+					data = data.OrderByDescending(x => x.Total).ToList();
+
+					//for (int i = 0; i < maxRows; i++)
+					//{
+						foreach (var item in data)
+						{
+							table.AddRow(
+								item.Ip,
+								item.Blocked.ToString(),
+								item.Total.ToString(),
+								item.Credibility.ToString("F2"));
+						}
+					//}
+
+					var rightPanel = new Panel(table)
+						.Header("[bold yellow]Details[/]")
+						.Expand()
+						;
+
+					var layout = new Columns(leftPanelContent, rightPanel);
 
 					ctx.UpdateTarget(layout);
 					await Task.Delay(RefreshInterval);
