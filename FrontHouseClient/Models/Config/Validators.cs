@@ -293,6 +293,10 @@ public class AppConfigValidator : AbstractValidator<AppConfig>
 			.NotEmpty()
 			.Must(mode => mode == "training" || mode == "production")
 			.WithMessage("Mode must be either 'training' or 'production'");
+
+		RuleFor(x => x.ServerHeader)
+			.Must(header => string.IsNullOrEmpty(header) || !string.IsNullOrWhiteSpace(header))
+			.WithMessage("Server header must not be whitespace if provided");
 	}
 
 	private static bool HaveUniqueRoutePatterns(AppConfig config)

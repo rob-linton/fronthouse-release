@@ -66,7 +66,7 @@ try
 			listenOptions.Protocols = HttpProtocols.Http1;
 		});
 #endif
-		options.AddServerHeader = false;
+		//options.AddServerHeader = true;
 
 		options.ListenAnyIP(443, listenOptions =>
 		{
@@ -88,7 +88,10 @@ try
 	{
 		context.Response.OnStarting(() =>
 		{
-			//context.Response.Headers["Server"] = "FrontHouse/1.0"; // 👈 your custom value
+			if (!string.IsNullOrEmpty(proxyConfig.ServerHeader))
+			{
+				context.Response.Headers["Server"] = proxyConfig.ServerHeader;
+			}
 			return Task.CompletedTask;
 		});
 

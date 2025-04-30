@@ -90,6 +90,8 @@ public class ProxyConfig : INotifyPropertyChanged
 
 	//public AppConfig AppConfig { get; set; } = new AppConfig();
 
+	public string? ServerHeader { get; set; }
+
 	public static async Task<ProxyConfig> LoadAsync(string key, ILogger? logger = null)
 	{
 		var config = await ConfigLoader.LoadConfigAsync(key, logger);
@@ -115,6 +117,11 @@ public class ProxyConfig : INotifyPropertyChanged
 		if (string.IsNullOrEmpty(config.Redis.ConnectionString))
 		{
 			config.Redis.ConnectionString = EnvHelper.Get("REDIS_CONNECTION", string.Empty);
+		}
+
+		if (string.IsNullOrEmpty(config.ServerHeader))
+		{
+			config.ServerHeader = EnvHelper.Get("SERVER_HEADER", string.Empty);
 		}
 
 		RedisConnection = RedisConnectionFactory.GetConnection(config.Redis.ConnectionString);

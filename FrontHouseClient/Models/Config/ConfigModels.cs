@@ -75,4 +75,6 @@ public class AppConfig
     public string? SslCertPassword { get; set; }
 
     public string Mode { get; set; } = "training"; // Default to 'training'
+
+    public string? ServerHeader { get; set; }
 } 

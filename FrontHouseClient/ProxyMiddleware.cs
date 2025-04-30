@@ -88,7 +88,7 @@ public class ProxyMiddleware
 			bool penalize = decision == BlockDecision.BlockDueToBlacklist;
 			await TrackIpAsync(ip, blocked: penalize);
 			context.Response.StatusCode = 403;
-			await context.Response.WriteAsync("Blocked by proxy");
+			await context.Response.WriteAsync("Blocked");
 			return;
 		}
 
@@ -209,8 +209,11 @@ public class ProxyMiddleware
 			requestMessage.Headers.TryAddWithoutValidation("X-Real-IP", clientIp);
 		}
 
-		requestMessage.Headers.Remove("Host");
-		requestMessage.Headers.TryAddWithoutValidation("Host", targetUri.Host);
+		if (requestMessage.Headers.Host == "localhost")
+		{
+			requestMessage.Headers.Remove("Host");
+			requestMessage.Headers.TryAddWithoutValidation("Host", targetUri.Host);
+		}
 
 		HttpResponseMessage? responseMessage = null;
 		Exception? lastEx = null;
