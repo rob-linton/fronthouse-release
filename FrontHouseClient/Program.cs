@@ -66,7 +66,7 @@ try
 			listenOptions.Protocols = HttpProtocols.Http1;
 		});
 #endif
-		//options.AddServerHeader = true;
+		options.AddServerHeader = false;
 
 		options.ListenAnyIP(443, listenOptions =>
 		{
