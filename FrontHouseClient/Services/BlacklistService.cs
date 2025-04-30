@@ -14,7 +14,7 @@ public static class BlacklistService
 	private static double _blockThreshold = 0.5;
 	private static double _hardBlockThreshold = 0.2;
 	
-	private static string ClientPrefix => $"{_key}:";
+	private static string ClientPrefix => $"{_key}";
 	private static IConnectionMultiplexer _redis => ProxyConfig.RedisConnection!;
 
 	public static async Task InitAsync()
@@ -144,20 +144,20 @@ public static class BlacklistService
 	public static async Task UpdateLocalListsAsync(string path, bool isSuccess)
 	{
 		var db = _redis.GetDatabase();
-		string listKey = isSuccess ? $"{ClientPrefix}urls:whitelist" : $"{ClientPrefix}urls:blacklist";
+		string listKey = isSuccess ? $"{ClientPrefix}:urls:whitelist" : $"{ClientPrefix}:urls:blacklist";
 		await db.SetAddAsync(listKey, path);
 	}
 
 	public static async Task<BlockDecision> ShouldBlockAsync(string ip, string path)
 	{
-		Console.WriteLine($"*** => [Information] {path} from {ip}");
+		Console.WriteLine($"*** => ℹ️ [Information] {path} from {ip}");
 
 		var db = _redis.GetDatabase();
 
 		
 
-		string totalKey = $"{ClientPrefix}req:total:{ip}";
-		string blockedKey = $"{ClientPrefix}req:blocked:{ip}";
+		string totalKey = $"{ClientPrefix}:req:total:{ip}";
+		string blockedKey = $"{ClientPrefix}:req:blocked:{ip}";
 
 		var totalStr = await db.StringGetAsync(totalKey);
 		var blockedStr = await db.StringGetAsync(blockedKey);
@@ -188,7 +188,7 @@ public static class BlacklistService
 		// Hard block threshold check for very low credibility
 		if (credibility < _hardBlockThreshold)
 		{
-			bool isBlacklisted = await db.SetContainsAsync($"{ClientPrefix}urls:blacklist", path);
+			bool isBlacklisted = await db.SetContainsAsync($"{ClientPrefix}:urls:blacklist", path);
 			if (!isBlacklisted)
 			{
 				lock (_remoteBlacklist)
@@ -209,13 +209,13 @@ public static class BlacklistService
 		}
 
 		// For connections with moderate credibility (between hard block and good), check whitelists/blacklists
-		if (await db.SetContainsAsync($"{ClientPrefix}urls:whitelist", path))
+		if (await db.SetContainsAsync($"{ClientPrefix}:urls:whitelist", path))
 		{
 			Console.WriteLine($"*** => ✅ [Decision] {ip} credibility low, but URL whitelisted — allowing, credibility ({credibility:P0})");
 			return BlockDecision.Allow;
 		}
 
-		if (await db.SetContainsAsync($"{ClientPrefix}urls:blacklist", path))
+		if (await db.SetContainsAsync($"{ClientPrefix}:urls:blacklist", path))
 		{
 			Console.WriteLine($"*** => ❌ [Decision] {ip} URL found in local blacklist — blocking, credibility ({credibility:P0})");
 			await UpdateLocalListsAsync(path, false);

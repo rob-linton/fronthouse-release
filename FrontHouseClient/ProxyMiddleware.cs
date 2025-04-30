@@ -11,7 +11,8 @@ using FrontHouseClient.Services;
 public class ProxyMiddleware
 {
 	private readonly RequestDelegate _next;
-	private static readonly string ClientPrefix = EnvHelper.Get("REDIS_CLIENT_PREFIX", "CLIENT:");
+	private static readonly string ClientPrefix = EnvHelper.Require("KEY");
+
 
 	public ProxyMiddleware(RequestDelegate next)
 	{
@@ -47,9 +48,9 @@ public class ProxyMiddleware
 		
 		var redis = ProxyConfig.RedisConnection?.GetDatabase()
 			?? throw new InvalidOperationException("Redis is not initialized.");
-		string totalKey = $"{ClientPrefix}req:total:{ip}";
-		string blockedKey = $"{ClientPrefix}req:blocked:{ip}";
-		string allowAllKey = $"{ClientPrefix}req:allow:{ip}";
+		string totalKey = $"{ClientPrefix}:req:total:{ip}";
+		string blockedKey = $"{ClientPrefix}:req:blocked:{ip}";
+		string allowAllKey = $"{ClientPrefix}:req:allow:{ip}";
 
 		var total = (long)(await redis.StringGetAsync(totalKey));
 		var blockedCount = (long)(await redis.StringGetAsync(blockedKey));
@@ -102,7 +103,7 @@ public class ProxyMiddleware
 					// Track circuit breaker triggers in training mode
 					var db = ProxyConfig.RedisConnection!.GetDatabase();
 					var now = DateTime.UtcNow;
-					var trainingKey = $"{ClientPrefix}training:circuit:violations";
+					var trainingKey = $"{ClientPrefix}:training:circuit:violations";
 					var violation = $"{now:yyyy-MM-dd HH:mm}|{context.Request.Path}|{route.CircuitBreaker.OpenPeriodSeconds}s";
 					await db.SetAddAsync(trainingKey, violation);
 					Console.WriteLine($"🔍 [Training] Circuit breaker would have blocked request to {context.Request.Path} from {ip}, credibility ({credibility:P0})");
@@ -208,29 +209,8 @@ public class ProxyMiddleware
 			requestMessage.Headers.TryAddWithoutValidation("X-Real-IP", clientIp);
 		}
 
-		/*
-		var protocol = context.Request.Protocol;
-		if (protocol == "HTTP/2")
-		{
-			requestMessage.Version = new Version(2, 0);
-		}
-		else if (protocol == "HTTP/1.1")
-		{
-			//requestMessage.Version = new Version(1, 1);
-			requestMessage.Version = new Version(2, 0);
-			requestMessage.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
-
-		}
-		else
-		{
-			requestMessage.Version = new Version(2, 0);
-		}
-		*/
-
 		requestMessage.Headers.Remove("Host");
 		requestMessage.Headers.TryAddWithoutValidation("Host", targetUri.Host);
-
-
 
 		HttpResponseMessage? responseMessage = null;
 		Exception? lastEx = null;
@@ -242,15 +222,15 @@ public class ProxyMiddleware
 			{
 				responseMessage = await httpClient.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead);
 				
-
+				
 				if (responseMessage.IsSuccessStatusCode)
 				{
 					// Log success
-					Console.WriteLine($"✅ Request to {targetUrl} succeeded");
+					Console.WriteLine($"*** => ℹ️ [Information] Request to {targetUrl} succeeded");
 				}
 				else
 				{
-					Console.WriteLine($"❌ Request to {targetUrl} failed with status code {(int)responseMessage.StatusCode}");
+					Console.WriteLine($"*** => ℹ️ [Information] Request to {targetUrl} failed with status code {(int)responseMessage.StatusCode}");
 					//Console.WriteLine($"   Response: {await responseMessage.Content.ReadAsStringAsync()}");
 				}
 				break;
@@ -497,9 +477,9 @@ public class ProxyMiddleware
 		var redis = ProxyConfig.RedisConnection?.GetDatabase()
 			?? throw new InvalidOperationException("Redis is not initialized.");
 
-		string totalKey = $"{ClientPrefix}req:total:{ip}";
-		string blockedKey = $"{ClientPrefix}req:blocked:{ip}";
-		string allowAllKey = $"{ClientPrefix}req:allow:{ip}";
+		string totalKey = $"{ClientPrefix}:req:total:{ip}";
+		string blockedKey = $"{ClientPrefix}:req:blocked:{ip}";
+		string allowAllKey = $"{ClientPrefix}:req:allow:{ip}";
 		TimeSpan ttl = TimeSpan.FromHours(24);
 
 		var total = await redis.StringIncrementAsync(totalKey);
