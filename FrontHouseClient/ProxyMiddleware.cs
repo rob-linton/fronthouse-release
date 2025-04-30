@@ -44,6 +44,17 @@ public class ProxyMiddleware
 
 		var ip = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
 		var path = context.Request.Path.ToString();
+		
+		var redis = ProxyConfig.RedisConnection?.GetDatabase()
+			?? throw new InvalidOperationException("Redis is not initialized.");
+		string totalKey = $"{ClientPrefix}req:total:{ip}";
+		string blockedKey = $"{ClientPrefix}req:blocked:{ip}";
+		string allowAllKey = $"{ClientPrefix}req:allow:{ip}";
+
+		var total = (long)(await redis.StringGetAsync(totalKey));
+		var blockedCount = (long)(await redis.StringGetAsync(blockedKey));
+		var credibility = 1.0 - (double)blockedCount / total;
+		double blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
 
 		// 🔒 Rate limiting check
 		var (isLimited, limitInfo) = await RateLimiter.IsLimitedAsync(ip, path);
@@ -94,7 +105,7 @@ public class ProxyMiddleware
 					var trainingKey = $"{ClientPrefix}training:circuit:violations";
 					var violation = $"{now:yyyy-MM-dd HH:mm}|{context.Request.Path}|{route.CircuitBreaker.OpenPeriodSeconds}s";
 					await db.SetAddAsync(trainingKey, violation);
-					Console.WriteLine($"🔍 [Training] Circuit breaker would have blocked request to {context.Request.Path}");
+					Console.WriteLine($"🔍 [Training] Circuit breaker would have blocked request to {context.Request.Path} from {ip}, credibility ({credibility:P0})");
 				}
 				else
 				{
@@ -458,18 +469,18 @@ public class ProxyMiddleware
 		}
 
 		var blockedCount = (long)(await redis.StringGetAsync(blockedKey));
-		var goodRatio = 1.0 - (double)blockedCount / total;
+		var credibility = 1.0 - (double)blockedCount / total;
 		double blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
 
-		if (goodRatio >= blockThreshold)
+		if (credibility >= blockThreshold)
 		{
 			await redis.StringSetAsync(allowAllKey, "1", ttl);
-			Console.WriteLine($"*** => [IP Credibility] {ip} is whitelisted (good ratio: {goodRatio:P0})");
+			Console.WriteLine($"*** => [IP Credibility] {ip} is whitelisted, credibility ({credibility:P0})");
 		}
 		else
 		{
 			await redis.KeyDeleteAsync(allowAllKey);
-			Console.WriteLine($"*** => [IP Credibility] {ip} is NOT trusted (good ratio: {goodRatio:P0})");
+			Console.WriteLine($"*** => [IP Credibility] {ip} is NOT trusted, credibility ({credibility:P0})");
 		}
 	}
 
