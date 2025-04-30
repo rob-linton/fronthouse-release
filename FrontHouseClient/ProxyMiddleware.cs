@@ -475,12 +475,12 @@ public class ProxyMiddleware
 		if (credibility >= blockThreshold)
 		{
 			await redis.StringSetAsync(allowAllKey, "1", ttl);
-			Console.WriteLine($"*** => [IP Credibility] {ip} is whitelisted, credibility ({credibility:P0})");
+			Console.WriteLine($"*** => 🛡️ [IP Credibility] {ip} is whitelisted, credibility ({credibility:P0})");
 		}
 		else
 		{
 			await redis.KeyDeleteAsync(allowAllKey);
-			Console.WriteLine($"*** => [IP Credibility] {ip} is NOT trusted, credibility ({credibility:P0})");
+			Console.WriteLine($"*** => 🛡️ [IP Credibility] {ip} is NOT trusted, credibility ({credibility:P0})");
 		}
 	}
 

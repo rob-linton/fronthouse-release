@@ -164,7 +164,7 @@ public static class BlacklistService
 
 		if (!totalStr.HasValue || (long)totalStr < 10)
 		{
-			Console.WriteLine($"*** => [Decision] {ip} has fewer than 10 requests — allowing.");
+			Console.WriteLine($"*** => ✅ [Decision] {ip} has fewer than 10 requests — allowing.");
 			return BlockDecision.Allow;
 		}
 
@@ -174,14 +174,14 @@ public static class BlacklistService
 
 		if (IsTrainingMode())
 		{
-			Console.WriteLine($"*** => [Decision] {ip} in training mode — allowing, credibility ({credibility:P0})");
+			Console.WriteLine($"*** => ✅ [Decision] {ip} in training mode — allowing, credibility ({credibility:P0})");
 			return BlockDecision.Allow;
 		}
 
 		// First check if credibility is good (>= 50%)
 		if (credibility >= _blockThreshold)  // _blockThreshold is 0.5 (50%)
 		{
-			Console.WriteLine($"*** => [Decision] {ip} has good credibility ({credibility:P0}) — allowing regardless of blacklists.");
+			Console.WriteLine($"*** => ✅ [Decision] {ip} has good credibility ({credibility:P0}) — allowing regardless of blacklists.");
 			return BlockDecision.Allow;
 		}
 
@@ -199,25 +199,25 @@ public static class BlacklistService
 
 			if (isBlacklisted)
 			{
-				Console.WriteLine($"*** => [Decision] {ip} path in blacklisted URL — blocking, credibility ({credibility:P0})");
+				Console.WriteLine($"*** => ❌ [Decision] {ip} path in blacklisted URL — blocking, credibility ({credibility:P0})");
 				await UpdateLocalListsAsync(path, false);
 				return BlockDecision.BlockDueToBlacklist;
 			}
 
-			Console.WriteLine($"*** => [Decision] {ip} below hard threshold — clean URL — blocking (no penalty), credibility ({credibility:P0})");
+			Console.WriteLine($"*** => ❌ [Decision] {ip} below hard threshold — clean URL — blocking (no penalty), credibility ({credibility:P0})");
 			return BlockDecision.BlockDueToCredibility;
 		}
 
 		// For connections with moderate credibility (between hard block and good), check whitelists/blacklists
 		if (await db.SetContainsAsync($"{ClientPrefix}urls:whitelist", path))
 		{
-			Console.WriteLine($"*** => [Decision] {ip} credibility low, but URL whitelisted — allowing, credibility ({credibility:P0})");
+			Console.WriteLine($"*** => ✅ [Decision] {ip} credibility low, but URL whitelisted — allowing, credibility ({credibility:P0})");
 			return BlockDecision.Allow;
 		}
 
 		if (await db.SetContainsAsync($"{ClientPrefix}urls:blacklist", path))
 		{
-			Console.WriteLine($"*** => [Decision] {ip} URL found in local blacklist — blocking, credibility ({credibility:P0})");
+			Console.WriteLine($"*** => ❌ [Decision] {ip} URL found in local blacklist — blocking, credibility ({credibility:P0})");
 			await UpdateLocalListsAsync(path, false);
 			return BlockDecision.BlockDueToBlacklist;
 		}
@@ -230,12 +230,12 @@ public static class BlacklistService
 
 		if (inRemoteBlacklist)
 		{
-			Console.WriteLine($"*** => [Decision] {ip} URL in remote blacklist — blocking, credibility ({credibility:P0})");
+			Console.WriteLine($"*** => ❌ [Decision] {ip} URL in remote blacklist — blocking, credibility ({credibility:P0})");
 			await UpdateLocalListsAsync(path, false);
 			return BlockDecision.BlockDueToBlacklist;
 		}
 
-		Console.WriteLine($"*** => [Decision] {ip} borderline credibility — allowing, credibility ({credibility:P0})");
+		Console.WriteLine($"*** => ✅ [Decision] {ip} borderline credibility — allowing, credibility ({credibility:P0})");
 		return BlockDecision.Allow;
 	}
 }
