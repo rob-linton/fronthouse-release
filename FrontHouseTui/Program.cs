@@ -45,23 +45,27 @@ class Program
 
 					var maxBarValue = Math.Max(totalSum, Math.Max(blockedSum, goodSum));
 
+					var blockedWidth = (int)Math.Round((double)blockedSum / maxBarValue * 60);
+					var goodWidth = (int)Math.Round((double)goodSum / maxBarValue * 60);
+					var totalWidth = (int)Math.Round((double)totalSum / maxBarValue * 60);
+
 					var blockedChart = new BarChart()
-						.Width(60)
+						.Width(blockedWidth)
 						.Label("Blocked")
 						.CenterLabel()
-						.AddItem("", (double)blockedSum / maxBarValue * 100, Color.Red);
+						.AddItem("", Math.Round((double)blockedSum / maxBarValue * 100), Color.Red);
 
 					var goodChart = new BarChart()
-						.Width(60)
+						.Width(goodWidth)
 						.Label("Good")
 						.CenterLabel()
-						.AddItem("", (double)goodSum / maxBarValue * 100, Color.Green);
+						.AddItem("", Math.Round((double)goodSum / maxBarValue * 100), Color.Green);
 
 					var totalChart = new BarChart()
-						.Width(60)
+						.Width(totalWidth)
 						.Label("Total")
 						.CenterLabel()
-						.AddItem("", (double)totalSum / maxBarValue * 100, Color.Blue);
+						.AddItem("", Math.Round((double)totalSum / maxBarValue * 100), Color.Blue);
 
 					var charts = new Rows(blockedChart, goodChart, totalChart);
 
