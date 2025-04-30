@@ -209,11 +209,9 @@ public class ProxyMiddleware
 			requestMessage.Headers.TryAddWithoutValidation("X-Real-IP", clientIp);
 		}
 
-		if (requestMessage.Headers.Host == "localhost")
-		{
-			requestMessage.Headers.Remove("Host");
-			requestMessage.Headers.TryAddWithoutValidation("Host", targetUri.Host);
-		}
+		// set the host
+		requestMessage.Headers.Host = targetUri.Host;
+
 
 		HttpResponseMessage? responseMessage = null;
 		Exception? lastEx = null;
