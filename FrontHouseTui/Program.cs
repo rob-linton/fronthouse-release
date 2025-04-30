@@ -28,6 +28,10 @@ class Program
 
 		AnsiConsole.Clear();
 
+		AnsiConsole.Write(new FigletText("Connection Stats")
+			.Centered()
+			.Color(Color.Blue));
+
 		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
 			{
@@ -51,30 +55,31 @@ class Program
 
 					var blockedChart = new BarChart()
 						.Width(blockedWidth)
-						.Label("Blocked")
+						.Label("[bold red]Blocked[/]")
 						.CenterLabel()
 						.AddItem("", Math.Round((double)blockedSum / maxBarValue * 100), Color.Red);
 
 					var goodChart = new BarChart()
 						.Width(goodWidth)
-						.Label("Good")
+						.Label("[bold green]Good[/]")
 						.CenterLabel()
 						.AddItem("", Math.Round((double)goodSum / maxBarValue * 100), Color.Green);
 
 					var totalChart = new BarChart()
 						.Width(totalWidth)
-						.Label("Total")
+						.Label("[bold blue]Total[/]")
 						.CenterLabel()
 						.AddItem("", Math.Round((double)totalSum / maxBarValue * 100), Color.Blue);
 
 					var charts = new Rows(blockedChart, goodChart, totalChart);
 
 					var table = new Table()
-						.AddColumn("IP")
-						.AddColumn("Blocked")
-						.AddColumn("Total")
-						.AddColumn("Credibility")
-						.Border(TableBorder.Rounded);
+						.AddColumn("[bold]IP[/]")
+						.AddColumn("[bold]Blocked[/]")
+						.AddColumn("[bold]Total[/]")
+						.AddColumn("[bold]Credibility[/]")
+						.Border(TableBorder.Rounded)
+						.BorderColor(Color.Grey);
 
 					foreach (var item in data)
 					{
@@ -86,9 +91,9 @@ class Program
 					}
 
 					var layout = new Rows(
-						charts,
-						new Rule(),
-						table
+						new Panel(charts).Header("[bold yellow]Connection Overview[/]").Expand(),
+						new Rule("[bold yellow]Details[/]").RuleStyle(Style.Parse("yellow")),
+						new Panel(table).Expand()
 					);
 
 					ctx.UpdateTarget(layout);
