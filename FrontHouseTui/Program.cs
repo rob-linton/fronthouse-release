@@ -16,6 +16,11 @@ class Program
 	private static readonly string RedisPrefix = "dev:req:";
 	private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
 
+	private static readonly List<int> BlockedHistory = new();
+	private static readonly List<int> GoodHistory = new();
+	private static readonly List<int> TotalHistory = new();
+	private static readonly int HistoryLength = 50;
+
 	static async Task Main(string[] args)
 	{
 		_redis = await ConnectionMultiplexer.ConnectAsync("localhost");
@@ -23,19 +28,42 @@ class Program
 
 		AnsiConsole.Clear();
 
-		await AnsiConsole.Live(new Table()
-				.AddColumn("IP")
-				.AddColumn("Blocked")
-				.AddColumn("Total")
-				.AddColumn("Credibility")
-				.Border(TableBorder.Rounded)
-				.Caption("[grey]Press Ctrl+C to exit[/]")
-			)
+		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
 			{
 				while (true)
 				{
 					var data = await LoadConnectionData();
+
+					int totalSum = data.Sum(x => (int)x.Total);
+					int blockedSum = data.Sum(x => (int)x.Blocked);
+					int goodSum = totalSum - blockedSum;
+
+					AddHistory(BlockedHistory, blockedSum);
+					AddHistory(GoodHistory, goodSum);
+					AddHistory(TotalHistory, totalSum);
+
+					var maxBarValue = Math.Max(totalSum, Math.Max(blockedSum, goodSum));
+
+					var blockedChart = new BarChart()
+						.Width(60)
+						.Label("Blocked")
+						.CenterLabel()
+						.AddItem("", (double)blockedSum / maxBarValue * 100, Color.Red);
+
+					var goodChart = new BarChart()
+						.Width(60)
+						.Label("Good")
+						.CenterLabel()
+						.AddItem("", (double)goodSum / maxBarValue * 100, Color.Green);
+
+					var totalChart = new BarChart()
+						.Width(60)
+						.Label("Total")
+						.CenterLabel()
+						.AddItem("", (double)totalSum / maxBarValue * 100, Color.Blue);
+
+					var charts = new Rows(blockedChart, goodChart, totalChart);
 
 					var table = new Table()
 						.AddColumn("IP")
@@ -53,10 +81,23 @@ class Program
 							item.Credibility.ToString("F2"));
 					}
 
-					ctx.UpdateTarget(table);
+					var layout = new Rows(
+						charts,
+						new Rule(),
+						table
+					);
+
+					ctx.UpdateTarget(layout);
 					await Task.Delay(RefreshInterval);
 				}
 			});
+	}
+
+	private static void AddHistory(List<int> history, int value)
+	{
+		if (history.Count >= HistoryLength)
+			history.RemoveAt(0);
+		history.Add(value);
 	}
 
 	private static async Task<List<ConnectionStat>> LoadConnectionData()
