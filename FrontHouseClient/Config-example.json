@@ -80,5 +80,6 @@
         }
       ]
     }
-  ]
+  ],
+  "ServerHeader": "FrontHouse/1.0"
 }

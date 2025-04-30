@@ -242,7 +242,8 @@ In **production mode**, the proxy evaluates each request against a set of escala
         }
       ]
     }
-  ]
+  ],
+  "ServerHeader": "FrontHouse/1.0"
 }
 ```
 
@@ -371,5 +372,17 @@ All Redis keys are prefixed with your API key:
 | `{api-key}:ratelimit:{ip}:{minute}` | Global rate limit bucket per IP |
 | `{api-key}:ratelimit:ip:{ip}:{minute}` | Per-IP general bucket |
 | `{api-key}:ratelimit:{ip}:{path}:{minute}` | Per-route rate bucket |
+
+### Server Header Configuration
+
+- **ServerHeader**: Optional string to set a custom `Server` header in HTTP responses. If not provided, the `Server` header will not be set.
+
+Example:
+
+```json
+{
+  "ServerHeader": "FrontHouse/1.0"
+}
+```
 
 
