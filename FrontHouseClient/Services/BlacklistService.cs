@@ -102,7 +102,7 @@ public static class BlacklistService
 					}
 				}
 
-				Console.WriteLine($"✅ [Remote Blacklist] Successfully loaded {_remoteBlacklist.Count} URLs at {DateTime.Now}");
+				Console.WriteLine($"✔️ [Remote Blacklist] Successfully loaded {_remoteBlacklist.Count} URLs at {DateTime.Now}");
 			}
 			catch (OperationCanceledException)
 			{
