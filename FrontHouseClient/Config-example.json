@@ -22,7 +22,8 @@
       },
       "CircuitBreaker": {
         "FailureThreshold": 5,
-        "OpenPeriodSeconds": 30
+        "OpenPeriodSeconds": 30,
+        "FailureWindowSeconds": 60
       },
       "Targets": [
         {

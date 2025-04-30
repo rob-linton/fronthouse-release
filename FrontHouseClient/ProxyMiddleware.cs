@@ -144,7 +144,8 @@ public class ProxyMiddleware
 		}
 
 		using var httpClient = new HttpClient(handler);
-		
+		//using var httpClient = new HttpClient();
+
 		// Read the body stream into a memory stream so we can reuse it
 		var bodyStream = new MemoryStream();
 		if (context.Request.Body != null)
@@ -160,6 +161,7 @@ public class ProxyMiddleware
 			Content = new StreamContent(bodyStream)
 		};
 
+		
 		// Copy content-type and other content headers
 		if (context.Request.ContentType != null)
 		{
@@ -175,6 +177,9 @@ public class ProxyMiddleware
 		// Copy other content headers
 		foreach (var header in context.Request.Headers)
 		{
+			// write the header for debugging:
+			//Console.WriteLine($"Header: {header.Key} = {header.Value}");
+
 			if (header.Key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) &&
 				header.Key != "Content-Length" &&  // We handled this above
 				header.Key != "Content-Type")      // We handled this above
@@ -203,17 +208,51 @@ public class ProxyMiddleware
 			requestMessage.Headers.TryAddWithoutValidation("X-Real-IP", clientIp);
 		}
 
+		/*
+		var protocol = context.Request.Protocol;
+		if (protocol == "HTTP/2")
+		{
+			requestMessage.Version = new Version(2, 0);
+		}
+		else if (protocol == "HTTP/1.1")
+		{
+			//requestMessage.Version = new Version(1, 1);
+			requestMessage.Version = new Version(2, 0);
+			requestMessage.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+
+		}
+		else
+		{
+			requestMessage.Version = new Version(2, 0);
+		}
+		*/
+
+		requestMessage.Headers.Remove("Host");
+		requestMessage.Headers.TryAddWithoutValidation("Host", targetUri.Host);
+
+
+
 		HttpResponseMessage? responseMessage = null;
 		Exception? lastEx = null;
 
 		for (int attempt = 0; attempt <= (route.RetryPolicy?.MaxRetries ?? 0); attempt++)
 		{
+			
 			try
 			{
 				responseMessage = await httpClient.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead);
 				
-				// Record success and reset failure tracking
-				route.RecordSuccess();
+
+				if (responseMessage.IsSuccessStatusCode)
+				{
+					// Log success
+					Console.WriteLine($"✅ Request to {targetUrl} succeeded");
+				}
+				else
+				{
+					Console.WriteLine($"❌ Request to {targetUrl} failed with status code {(int)responseMessage.StatusCode}");
+					//Console.WriteLine($"   Response: {await responseMessage.Content.ReadAsStringAsync()}");
+				}
 				break;
 			}
 			catch (Exception ex)
@@ -270,6 +309,10 @@ public class ProxyMiddleware
 			await BlacklistService.UpdateLocalListsAsync(path, responseSuccess);
 			await TrackIpAsync(ip, blocked: !responseSuccess);
 		}
+
+		await responseMessage.Content.CopyToAsync(context.Response.Body);
+		await context.Response.Body.FlushAsync();
+
 	}
 
 	private bool IsRestrictedHeader(string headerName)

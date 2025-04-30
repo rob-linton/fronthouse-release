@@ -162,19 +162,19 @@ public static class BlacklistService
 		var totalStr = await db.StringGetAsync(totalKey);
 		var blockedStr = await db.StringGetAsync(blockedKey);
 
-		if (!totalStr.HasValue || (long)totalStr < 10)
-		{
-			Console.WriteLine($"*** => ✅ [Decision] {ip} has fewer than 10 requests — allowing.");
-			return BlockDecision.Allow;
-		}
-
 		var total = (long)totalStr;
 		var blocked = (long)(blockedStr.HasValue ? blockedStr : 0);
 		var credibility = 1.0 - (double)blocked / total;
 
 		if (IsTrainingMode())
 		{
-			Console.WriteLine($"*** => ✅ [Decision] {ip} in training mode — allowing, credibility ({credibility:P0})");
+			Console.WriteLine($"*** => ✅ [Decision] {ip} in training mode — allowing");
+			return BlockDecision.Allow;
+		}
+
+		if (!totalStr.HasValue || (long)totalStr < 10)
+		{
+			Console.WriteLine($"*** => ✅ [Decision] {ip} has fewer than {totalStr}/10 requests — allowing.");
 			return BlockDecision.Allow;
 		}
 
