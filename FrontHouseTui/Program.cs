@@ -107,6 +107,10 @@ class Program
 								refreshDelay = delay; // Set new refresh delay
 							}
 						}
+						else if (key == 'q')
+						{
+							return; // Exit the application
+						}
 					}
 
 					if (autoRefresh && elapsedMilliseconds >= refreshDelay * 1000)
@@ -159,7 +163,7 @@ class Program
 						new Panel(new Rows(blockedChart, goodChart, totalChart))
 							.Header("[bold yellow]Connection Overview[/]")
 							.Expand(),
-						new Panel(new Markup("[bold]More Stats[/]"))
+						consoleWidth < 80 ? null : new Panel(new Markup("[bold]More Stats[/]"))
 							.Header("[bold yellow]Additional Stats[/]")
 							.Expand()
 					);
@@ -183,7 +187,7 @@ class Program
 						currentData = currentData.OrderByDescending(x => x.Total).ToList();
 					}
 
-					int maxRows = AnsiConsole.Console.Profile.Height - 16; // Adjust for header and footer
+					int maxRows = Math.Min(20, AnsiConsole.Console.Profile.Height - 16); // Limit to 20 rows max
 					int i = 0;
 					foreach (var item in currentData)
 					{
@@ -193,7 +197,7 @@ class Program
 							item.Total.ToString(),
 							item.Credibility.ToString("F2"));
 
-						if (i == maxRows)
+						if (i == maxRows - 1) // Adjust for zero-based index
 							break;
 						i++;
 					}
@@ -206,7 +210,7 @@ class Program
 
 					var sortOrderText = sortKey == 'b' ? "Sorting by: Blocked Connections" : "Sorting by: Total Connections";
 					var refreshStatus = autoRefresh ? $"Auto Refresh: {refreshDelay} sec" : "Auto Refresh: Off";
-					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 'b' to sort by Blocked, 't' to sort by Total, '1-9' to set refresh delay, '0' to turn off refresh[/]");
+					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 'b' to sort by Blocked, 't' to sort by Total, '1-9' to set refresh delay, '0' to turn off refresh, 'q' to quit[/]");
 					var footerPanel = new Panel(footerContent)
 						.BorderColor(Color.White)
 						.Expand();
