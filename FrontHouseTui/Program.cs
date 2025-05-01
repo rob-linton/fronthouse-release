@@ -187,7 +187,9 @@ class Program
 						currentData = currentData.OrderByDescending(x => x.Total).ToList();
 					}
 
-					int maxRows = Math.Min(20, AnsiConsole.Console.Profile.Height - 16); // Limit to 20 rows max
+					int headerFooterHeight = 27; // Adjust this value based on actual header and footer height
+					int maxRows = Math.Max(0, AnsiConsole.Console.Profile.Height - headerFooterHeight); // Calculate available rows
+
 					int i = 0;
 					foreach (var item in currentData)
 					{
