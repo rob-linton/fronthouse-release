@@ -75,7 +75,7 @@ class Program
 			.Centered()
 			.Color(Color.Blue));
 
-		char[] sortOptions = { 't', 'b', 'c', 'T', 'B', 'C' }; // Add reversed sorting options
+		char[] sortOptions = { 's', 'b', 'c', 'S', 'B', 'C' }; // Change 't' to 's'
 		int sortIndex = 0;
 		char sortKey = 't'; // Default sorting by total
 		bool autoRefresh = true; // Automatic refresh is on by default
@@ -93,7 +93,7 @@ class Program
 					if (Console.KeyAvailable)
 					{
 						var key = Console.ReadKey(intercept: true).KeyChar;
-						if (key == 't')
+						if (key == 's')
 						{
 							sortIndex = (sortIndex + 1) % sortOptions.Length;
 							sortKey = sortOptions[sortIndex];
@@ -193,7 +193,7 @@ class Program
 						_ => "Sorting by: Total Connections"
 					};
 					var refreshStatus = autoRefresh ? $"Auto Refresh: {refreshDelay} sec" : "Auto Refresh: Off";
-					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 't' to toggle sort, '1-9' to set refresh delay, '0' to turn off refresh, 'c' to toggle chart, 'q' to quit[/]");
+					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 's' to toggle sort, '1-9' to set refresh delay, '0' to turn off refresh, 'c' to toggle chart, 'q' to quit[/]");
 					var footerPanel = new Panel(footerContent)
 						.BorderColor(Color.White)
 						.Expand();
