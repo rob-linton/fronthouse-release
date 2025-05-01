@@ -100,7 +100,7 @@ class Program
 						}
 						else if (key == 'c')
 						{
-							showLineChart = true; // Switch to line chart view
+							showLineChart = !showLineChart; // Toggle chart view
 						}
 						else if (char.IsDigit(key))
 						{
