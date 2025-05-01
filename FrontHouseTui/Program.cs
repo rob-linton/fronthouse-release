@@ -75,6 +75,8 @@ class Program
 			.Centered()
 			.Color(Color.Blue));
 
+		char[] sortOptions = { 't', 'b', 'c' }; // Add 'c' for credibility sorting
+		int sortIndex = 0;
 		char sortKey = 't'; // Default sorting by total
 		bool autoRefresh = true; // Automatic refresh is on by default
 		int refreshDelay = 2; // Default refresh delay in seconds
@@ -91,9 +93,10 @@ class Program
 					if (Console.KeyAvailable)
 					{
 						var key = Console.ReadKey(intercept: true).KeyChar;
-						if (key == 'b' || key == 't')
+						if (key == 't')
 						{
-							sortKey = key;
+							sortIndex = (sortIndex + 1) % sortOptions.Length;
+							sortKey = sortOptions[sortIndex];
 							showLineChart = false; // Switch back to table view
 						}
 						else if (key == 'c')
@@ -155,9 +158,14 @@ class Program
 						.Header("[bold yellow]Connection Overview[/]")
 						.Expand();
 
-					var sortOrderText = sortKey == 'b' ? "Sorting by: Blocked Connections" : "Sorting by: Total Connections";
+					var sortOrderText = sortKey switch
+					{
+						'b' => "Sorting by: Blocked Connections",
+						'c' => "Sorting by: Credibility",
+						_ => "Sorting by: Total Connections"
+					};
 					var refreshStatus = autoRefresh ? $"Auto Refresh: {refreshDelay} sec" : "Auto Refresh: Off";
-					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 'b' to sort by Blocked, 't' to sort by Total, '1-9' to set refresh delay, '0' to turn off refresh, 'c' to show line chart, 'q' to quit[/]");
+					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 't' to toggle sort, '1-9' to set refresh delay, '0' to turn off refresh, 'c' to toggle chart, 'q' to quit[/]");
 					var footerPanel = new Panel(footerContent)
 						.BorderColor(Color.White)
 						.Expand();
@@ -197,6 +205,10 @@ class Program
 						{
 							currentData = currentData.OrderByDescending(x => x.Blocked).ToList();
 						}
+						else if (sortKey == 'c')
+						{
+							currentData = currentData.OrderByDescending(x => x.Credibility).ToList(); // Sort by credibility
+						}
 						else
 						{
 							currentData = currentData.OrderByDescending(x => x.Total).ToList();
@@ -225,7 +237,7 @@ class Program
 								item.Total == 0 ? "" : item.Total.ToString(),
 								//item.Total.ToString(),
 								//item.Credibility.ToString("F2"));
-								item.Credibility == 0 ? "" : item.Credibility.ToString("F2")
+								item.Credibility == 0 ? "" : item.Credibility.ToString("")
 								);
 
 
@@ -305,7 +317,7 @@ class Program
 			if (long.TryParse(totalVal, out var total) && total > 0)
 			{
 				long blocked = long.TryParse(blockedVal, out var b) ? b : 0;
-				double credibility = 1.0 - (double)blocked / total;
+				double credibility = Math.Round((1.0 - (double)blocked / total) * 100, 0);
 				stats.Add(new ConnectionStat { Ip = ip, Total = total, Blocked = blocked, Credibility = credibility });
 			}
 		}
@@ -322,7 +334,7 @@ class Program
 		{
 			var total = random.Next(1, 1000);
 			var blocked = random.Next(0, total);
-			var credibility = 1.0 - (double)blocked / total;
+			var credibility = Math.Round((1.0 - (double)blocked / total) * 100, 0);
 
 			dummyData.Add(new ConnectionStat
 			{
