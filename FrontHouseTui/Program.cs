@@ -77,7 +77,7 @@ class Program
 
 		char[] sortOptions = { 's', 'b', 'c', 'S', 'B', 'C' }; // Change 't' to 's'
 		int sortIndex = 0;
-		char sortKey = 't'; // Default sorting by total
+		char sortKey = 's'; // Default sorting by total
 		bool autoRefresh = true; // Automatic refresh is on by default
 		int refreshDelay = 2; // Default refresh delay in seconds
 		bool showLineChart = false;
