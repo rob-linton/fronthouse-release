@@ -135,16 +135,10 @@ class Program
 
 					var maxBarValue = Math.Max(totalSum, Math.Max(blockedSum, goodSum));
 
-					var containerWidth = 60.0;
+					
 					int consoleWidth = AnsiConsole.Console.Profile.Width;
-					if (consoleWidth > 120)
-					{
-						containerWidth = (consoleWidth / 1.4) - 2; // Adjust for padding
-					}
-					else
-					{
-						containerWidth = consoleWidth - 2; // Adjust for padding
-					}
+					var containerWidth = consoleWidth - 2; // Adjust for padding
+					
 					containerWidth = Math.Max(containerWidth, 1);
 
 					var blockedWidth = (int)Math.Round((double)blockedSum / maxBarValue * containerWidth);
@@ -208,26 +202,43 @@ class Program
 							currentData = currentData.OrderByDescending(x => x.Total).ToList();
 						}
 
-						int headerFooterHeight = consoleWidth > 120 ? 15 : 24; // Use different header/footer height based on width
+						int headerFooterHeight = consoleWidth > 120 ? 20 : 20; // Use different header/footer height based on width
+						
 						int maxRows = Math.Max(0, AnsiConsole.Console.Profile.Height - headerFooterHeight); // Calculate available rows
+
+						if (currentData.Count < maxRows)
+						{
+							for (int ii = currentData.Count; ii < maxRows; ii++)
+							{
+								currentData.Add(new ConnectionStat { Ip = "", Blocked = 0, Total = 0, Credibility = 0 });
+							}
+						}
 
 						int i = 0;
 						foreach (var item in currentData)
 						{
 							table.AddRow(
 								item.Ip,
-								item.Blocked.ToString(),
-								item.Total.ToString(),
-								item.Credibility.ToString("F2"));
+								//item.Blocked.ToString(),
+								item.Blocked == 0 ? "" : item.Blocked.ToString(),
+								// if 0 convert it to a blank string
+								item.Total == 0 ? "" : item.Total.ToString(),
+								//item.Total.ToString(),
+								//item.Credibility.ToString("F2"));
+								item.Credibility == 0 ? "" : item.Credibility.ToString("F2")
+								);
+
+
 
 							if (i == maxRows - 1) // Adjust for zero-based index
 								break;
 							i++;
 						}
 
+						int colWidth = Math.Max(0, (int)(AnsiConsole.Console.Profile.Width - 74)); // Calculate column width
 						var dataKeys = _redis.GetServer(_redis.GetEndPoints().First()).Keys(pattern: $"{RedisPrefix}*").ToArray();
 						var dataTable = new Table()
-							.AddColumn("[bold]Key[/]")
+							.AddColumn(new TableColumn("[bold]Key[/]").Width(colWidth))
 							.AddColumn("[bold]Value[/]")
 							.Border(TableBorder.Rounded)
 							.BorderColor(Color.Grey)
@@ -307,7 +318,7 @@ class Program
 		var random = new Random();
 		var dummyData = new List<ConnectionStat>();
 
-		for (int i = 0; i < 100; i++)
+		for (int i = 0; i < 10; i++)
 		{
 			var total = random.Next(1, 1000);
 			var blocked = random.Next(0, total);
