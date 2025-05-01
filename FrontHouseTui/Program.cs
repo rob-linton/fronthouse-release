@@ -34,13 +34,32 @@ class Program
 			.Color(Color.Blue));
 
 		char sortKey = 't'; // Default sorting by total
+		bool autoRefresh = true; // Automatic refresh is on by default
 
 		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
 			{
+				var data = LoadDummyData();
 				while (true)
 				{
-					var data = LoadDummyData();
+					if (Console.KeyAvailable)
+					{
+						var key = Console.ReadKey(intercept: true).KeyChar;
+						if (key == 'b' || key == 't')
+						{
+							sortKey = key;
+						}
+						else if (key == 'r')
+						{
+							autoRefresh = !autoRefresh; // Toggle automatic refresh
+						}
+					}
+					
+					if (autoRefresh)
+					{
+						data = LoadDummyData();
+					}
+					
 
 					int totalSum = data.Sum(x => (int)x.Total);
 					int blockedSum = data.Sum(x => (int)x.Blocked);
@@ -132,30 +151,21 @@ class Program
 					var layout = new Columns(leftPanelContent, rightPanel);
 
 					var sortOrderText = sortKey == 'b' ? "Sorting by: Blocked Connections" : "Sorting by: Total Connections";
-					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | Press 'b' to sort by Blocked, 't' to sort by Total[/]");
+					var refreshStatus = autoRefresh ? "Auto Refresh: On" : "Auto Refresh: Off";
+					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 'b' to sort by Blocked, 't' to sort by Total, 'r' to toggle refresh[/]");
 					var footerPanel = new Panel(footerContent)
 						.BorderColor(Color.White)
 						.Expand();
 
 					var fullLayout = new Rows(
-						new Columns(leftPanelContent, rightPanel),
-						//new Rule(),
+						layout,
 						footerPanel
 					);
 
 					ctx.UpdateTarget(fullLayout);
 
-					// Check for key press
-					if (Console.KeyAvailable)
-					{
-						var key = Console.ReadKey(intercept: true).KeyChar;
-						if (key == 'b' || key == 't')
-						{
-							sortKey = key;
-						}
-					}
-
 					await Task.Delay(RefreshInterval);
+					
 				}
 			});
 	}
