@@ -198,7 +198,8 @@ class Program
 						_ => "Sorting by: Total Connections"
 					};
 					var refreshStatus = autoRefresh ? $"Auto Refresh: {refreshDelay} sec" : "Auto Refresh: Off";
-					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 's' to toggle sort, '1-9' to set refresh delay, '0' to turn off refresh, 'c' to toggle chart, 'q' to quit[/]");
+					string version = VersionInfo.Version;
+					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 's' to toggle sort, '1-9' to set refresh delay, '0' to turn off refresh, 'c' to toggle chart, 'q' to quit | Version: {version}[/]");
 					var footerPanel = new Panel(footerContent)
 						.BorderColor(Color.White)
 						.Expand();
