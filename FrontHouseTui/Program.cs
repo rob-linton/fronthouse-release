@@ -125,6 +125,31 @@ class Program
 					if (autoRefresh && elapsedMilliseconds >= refreshDelay * 1000)
 					{
 						currentData = LoadDummyData();
+						// Apply sorting immediately after data load
+						if (sortKey == 'b')
+						{
+							currentData = currentData.OrderByDescending(x => x.Blocked).ToList();
+						}
+						else if (sortKey == 'c')
+						{
+							currentData = currentData.OrderByDescending(x => x.Credibility).ToList();
+						}
+						else if (sortKey == 'B')
+						{
+							currentData = currentData.OrderBy(x => x.Blocked).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList();
+						}
+						else if (sortKey == 'C')
+						{
+							currentData = currentData.OrderBy(x => x.Credibility).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList();
+						}
+						else if (sortKey == 'T')
+						{
+							currentData = currentData.OrderBy(x => x.Total).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList();
+						}
+						else
+						{
+							currentData = currentData.OrderByDescending(x => x.Total).ToList();
+						}
 						elapsedMilliseconds = 0; // Reset elapsed time after data load
 					}
 
@@ -202,32 +227,6 @@ class Program
 							.Border(TableBorder.Rounded)
 							.BorderColor(Color.Grey)
 							.Expand();
-
-						// Sort data based on the current sort key
-						if (sortKey == 'b')
-						{
-							currentData = currentData.OrderByDescending(x => x.Blocked).ToList();
-						}
-						else if (sortKey == 'c')
-						{
-							currentData = currentData.OrderByDescending(x => x.Credibility).ToList();
-						}
-						else if (sortKey == 'B')
-						{
-							currentData = currentData.OrderBy(x => x.Blocked).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList(); // Reversed sorting by blocked, blank rows at the end
-						}
-						else if (sortKey == 'C')
-						{
-							currentData = currentData.OrderBy(x => x.Credibility).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList(); // Reversed sorting by credibility, blank rows at the end
-						}
-						else if (sortKey == 'T')
-						{
-							currentData = currentData.OrderBy(x => x.Total).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList(); // Reversed sorting by total, blank rows at the end
-						}
-						else
-						{
-							currentData = currentData.OrderByDescending(x => x.Total).ToList();
-						}
 
 						int headerFooterHeight = consoleWidth > 120 ? 20 : 20; // Use different header/footer height based on width
 						
