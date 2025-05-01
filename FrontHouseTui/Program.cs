@@ -75,7 +75,7 @@ class Program
 			.Centered()
 			.Color(Color.Blue));
 
-		char[] sortOptions = { 't', 'b', 'c' }; // Add 'c' for credibility sorting
+		char[] sortOptions = { 't', 'b', 'c', 'T', 'B', 'C' }; // Add reversed sorting options
 		int sortIndex = 0;
 		char sortKey = 't'; // Default sorting by total
 		bool autoRefresh = true; // Automatic refresh is on by default
@@ -162,6 +162,9 @@ class Program
 					{
 						'b' => "Sorting by: Blocked Connections",
 						'c' => "Sorting by: Credibility",
+						'B' => "Sorting by: Blocked Connections (Reversed)",
+						'C' => "Sorting by: Credibility (Reversed)",
+						'T' => "Sorting by: Total Connections (Reversed)",
 						_ => "Sorting by: Total Connections"
 					};
 					var refreshStatus = autoRefresh ? $"Auto Refresh: {refreshDelay} sec" : "Auto Refresh: Off";
@@ -207,7 +210,19 @@ class Program
 						}
 						else if (sortKey == 'c')
 						{
-							currentData = currentData.OrderByDescending(x => x.Credibility).ToList(); // Sort by credibility
+							currentData = currentData.OrderByDescending(x => x.Credibility).ToList();
+						}
+						else if (sortKey == 'B')
+						{
+							currentData = currentData.OrderBy(x => x.Blocked).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList(); // Reversed sorting by blocked, blank rows at the end
+						}
+						else if (sortKey == 'C')
+						{
+							currentData = currentData.OrderBy(x => x.Credibility).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList(); // Reversed sorting by credibility, blank rows at the end
+						}
+						else if (sortKey == 'T')
+						{
+							currentData = currentData.OrderBy(x => x.Total).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList(); // Reversed sorting by total, blank rows at the end
 						}
 						else
 						{
