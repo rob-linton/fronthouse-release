@@ -142,13 +142,13 @@ class Program
 						{
 							currentData = currentData.OrderBy(x => x.Credibility).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList();
 						}
-						else if (sortKey == 'T')
-						{
-							currentData = currentData.OrderBy(x => x.Total).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList();
-						}
-						else
+						else if (sortKey == 's')
 						{
 							currentData = currentData.OrderByDescending(x => x.Total).ToList();
+						}
+						else if (sortKey == 'S')
+						{
+							currentData = currentData.OrderBy(x => x.Total).ThenBy(x => string.IsNullOrEmpty(x.Ip)).ToList(); // Reversed sorting by total, blank rows at the end
 						}
 						elapsedMilliseconds = 0; // Reset elapsed time after data load
 					}
@@ -189,7 +189,8 @@ class Program
 						'c' => "Sorting by: Credibility",
 						'B' => "Sorting by: Blocked Connections (Reversed)",
 						'C' => "Sorting by: Credibility (Reversed)",
-						'T' => "Sorting by: Total Connections (Reversed)",
+						's' => "Sorting by: Total Connections",
+						'S' => "Sorting by: Total Connections (Reversed)",
 						_ => "Sorting by: Total Connections"
 					};
 					var refreshStatus = autoRefresh ? $"Auto Refresh: {refreshDelay} sec" : "Auto Refresh: Off";
@@ -226,15 +227,16 @@ class Program
 							'c' => "↓",
 							'B' => "↑",
 							'C' => "↑",
-							'T' => "↑",
+							's' => "↓",
+							'S' => "↑",
 							_ => "↓"
 						};
 
 						// Update table headers with sort symbol, ensuring proper markup
 						var table = new Table()
 							.AddColumn($"[bold]IP[/]")
-							.AddColumn($"[bold]Blocked{((sortKey == 'b' || sortKey == 'B') ? " " + sortSymbol : "")}[/]")
 							.AddColumn($"[bold]Total{((sortKey == 's' || sortKey == 'S') ? " " + sortSymbol : "")}[/]")
+							.AddColumn($"[bold]Blocked{((sortKey == 'b' || sortKey == 'B') ? " " + sortSymbol : "")}[/]")
 							.AddColumn($"[bold]Credibility{((sortKey == 'c' || sortKey == 'C') ? " " + sortSymbol : "")}[/]")
 							.Border(TableBorder.Rounded)
 							.BorderColor(Color.Grey)
@@ -257,16 +259,10 @@ class Program
 						{
 							table.AddRow(
 								item.Ip,
-								//item.Blocked.ToString(),
-								item.Blocked == 0 ? "" : item.Blocked.ToString(),
-								// if 0 convert it to a blank string
 								item.Total == 0 ? "" : item.Total.ToString(),
-								//item.Total.ToString(),
-								//item.Credibility.ToString("F2"));
-								item.Credibility == 0 ? "" : item.Credibility.ToString("")
-								);
-
-
+								item.Blocked == 0 ? "" : item.Blocked.ToString(),
+								item.Credibility == 0 ? "" : item.Credibility.ToString("F2")
+							);
 
 							if (i == maxRows - 1) // Adjust for zero-based index
 								break;
