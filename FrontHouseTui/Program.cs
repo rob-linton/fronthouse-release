@@ -15,8 +15,8 @@ using System.Text;
 
 class Program
 {
-	private static IConnectionMultiplexer _redis;
-	private static IDatabase _db;
+	private static IConnectionMultiplexer _redis = null!;
+	private static IDatabase _db = null!;
 	private static string RedisPrefix = "dev";
 	private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
 
@@ -28,8 +28,8 @@ class Program
 	static async Task Main(string[] args)
 	{
 		string envFilePath = ".env";
-		string redisConnectionString;
-		string redisPrefix;
+		string? redisConnectionString;
+		string? redisPrefix;
 
 		if (args.Length >= 2)
 		{
@@ -49,8 +49,8 @@ class Program
 			if (File.Exists(envFilePath))
 			{
 				var lines = File.ReadAllLines(envFilePath);
-				redisConnectionString = lines.FirstOrDefault(line => line.StartsWith("REDIS_CONNECTION_STRING="))?.Split('=')[1];
-				redisPrefix = lines.FirstOrDefault(line => line.StartsWith("REDIS_PREFIX="))?.Split('=')[1];
+				redisConnectionString = lines.FirstOrDefault(line => line.StartsWith("REDIS_CONNECTION_STRING="))?.Split('=')[1] ?? "default_connection_string";
+				redisPrefix = lines.FirstOrDefault(line => line.StartsWith("REDIS_PREFIX="))?.Split('=')[1] ?? "default_prefix";
 
 				if (string.IsNullOrEmpty(redisConnectionString) || string.IsNullOrEmpty(redisPrefix))
 				{
@@ -85,7 +85,7 @@ class Program
 		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
 			{
-				List<ConnectionStat> currentData = LoadDummyData();
+				List<ConnectionStat> currentData = await LoadConnectionData();
 				int elapsedMilliseconds = 0;
 
 				while (true)
@@ -122,9 +122,21 @@ class Program
 						}
 					}
 
+					int totalSum = currentData.Sum(x => (int)x.Total);
+					int blockedSum = currentData.Sum(x => (int)x.Blocked);
+					int goodSum = totalSum - blockedSum;
+
 					if (autoRefresh && elapsedMilliseconds >= refreshDelay * 1000)
 					{
-						currentData = LoadDummyData();
+						
+
+						AddHistory(BlockedHistory, blockedSum);
+						AddHistory(GoodHistory, goodSum);
+						AddHistory(TotalHistory, totalSum);
+
+						//currentData = LoadDummyData();
+						currentData = await LoadConnectionData();
+
 						// Apply sorting immediately after data load
 						if (sortKey == 'b')
 						{
@@ -153,17 +165,8 @@ class Program
 						elapsedMilliseconds = 0; // Reset elapsed time after data load
 					}
 
-					int totalSum = currentData.Sum(x => (int)x.Total);
-					int blockedSum = currentData.Sum(x => (int)x.Blocked);
-					int goodSum = totalSum - blockedSum;
-
-					AddHistory(BlockedHistory, blockedSum);
-					AddHistory(GoodHistory, goodSum);
-					AddHistory(TotalHistory, totalSum);
-
 					var maxBarValue = Math.Max(totalSum, Math.Max(blockedSum, goodSum));
 
-					
 					int consoleWidth = AnsiConsole.Console.Profile.Width;
 					int consoleHeight = AnsiConsole.Console.Profile.Height;
 					var containerWidth = consoleWidth - 2; // Adjust for padding
@@ -391,7 +394,7 @@ class Program
 	private static Canvas GenerateLineChartCanvas(List<int> goodHistory, List<int> blockedHistory, List<int> totalHistory, int consoleWidth, int consoleHeight)
 	{
 		// Define header/footer height based on console width
-		int headerFooterHeight = consoleWidth > 120 ? 1 : 2; // Use different header/footer height based on width
+		int headerFooterHeight = consoleWidth > 120 ? 15 : 16; // Use different header/footer height based on width
 
 		// Calculate canvas dimensions
 		int canvasWidth = Math.Max(0, consoleWidth - 2); // Full width minus padding
@@ -399,6 +402,8 @@ class Program
 
 		// Create the canvas with the calculated dimensions
 		var canvas = new Canvas(canvasWidth, canvasHeight);
+		canvas.Scale = false;
+		canvas.PixelWidth = 1;
 
 		var max = Math.Max(goodHistory.Max(), Math.Max(blockedHistory.Max(), totalHistory.Max()));
 
@@ -416,14 +421,14 @@ class Program
 		for (int i = 0; i < blockedHistory.Count && i < canvasWidth; i++)
 		{
 			int y = canvasHeight - 1 - (int)((double)blockedHistory[i] / max * (canvasHeight - 1));
-			//canvas.SetPixel(i, y, Color.Red);
+			canvas.SetPixel(i, y, Color.Red);
 		}
 
 		// Plot Total History
 		for (int i = 0; i < totalHistory.Count && i < canvasWidth; i++)
 		{
 			int y = canvasHeight - 1 - (int)((double)totalHistory[i] / max * (canvasHeight - 1));
-			//canvas.SetPixel(i, y, Color.Blue);
+			canvas.SetPixel(i, y, Color.Blue);
 		}
 
 		return canvas;
@@ -431,7 +436,7 @@ class Program
 
 	class ConnectionStat
 	{
-		public string Ip { get; set; }
+		public string Ip { get; set; } = string.Empty;
 		public long Total { get; set; }
 		public long Blocked { get; set; }
 		public double Credibility { get; set; }
