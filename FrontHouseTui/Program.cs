@@ -17,7 +17,7 @@ class Program
 {
 	private static IConnectionMultiplexer _redis;
 	private static IDatabase _db;
-	private static string RedisPrefix = "dev:req:";
+	private static string RedisPrefix = "dev";
 	private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
 
 	private static readonly List<int> BlockedHistory = new();
@@ -64,8 +64,6 @@ class Program
 				return;
 			}
 		}
-
-		RedisPrefix = redisPrefix + ":req:";
 
 		_redis = RedisConnectionFactory.GetConnection(redisConnectionString);
 		_db = _redis.GetDatabase();
@@ -227,14 +225,38 @@ class Program
 							i++;
 						}
 
-						var rightPanel = new Panel(table)
-							.Header("[bold yellow]Details[/]")
+						var dataKeys = _redis.GetServer(_redis.GetEndPoints().First()).Keys(pattern: $"{RedisPrefix}*").ToArray();
+						var dataTable = new Table()
+							.AddColumn("[bold]Key[/]")
+							.AddColumn("[bold]Value[/]")
+							.Border(TableBorder.Rounded)
+							.BorderColor(Color.Grey)
 							.Expand();
 
-						var layout = new Columns(connectionOverviewPanel, rightPanel);
+						foreach (var key in dataKeys)
+						{
+							try
+							{
+								var value = await _db.StringGetAsync(key);
+								dataTable.AddRow(key.ToString(), value.ToString());
+							}
+							catch { }
+						}
+
+						var dataPanel = new Panel(dataTable)
+							.Header("[bold yellow]Data[/]")
+							.Expand();
+
+						var rightPanel = new Panel(table)
+							.Header("[bold yellow]Details[/]");
+
+						var bottomLayout = new Columns(dataPanel, rightPanel); // Use natural layout behavior to manage panel sizes
+
+						var layout = new Columns(connectionOverviewPanel);
 
 						var fullLayout = new Rows(
 							layout,
+							bottomLayout, // Add the new bottom layout
 							footerPanel
 						);
 
@@ -257,14 +279,14 @@ class Program
 	private static async Task<List<ConnectionStat>> LoadConnectionData()
 	{
 		var server = _redis.GetServer(_redis.GetEndPoints().First());
-		var keys = server.Keys(pattern: $"{RedisPrefix}total:*").ToArray();
+		var keys = server.Keys(pattern: $"{RedisPrefix}:req:total:*").ToArray();
 
 		var stats = new List<ConnectionStat>();
 
 		foreach (var totalKey in keys)
 		{
 			string ip = totalKey.ToString().Split(':').Last();
-			string blockedKey = $"{RedisPrefix}blocked:{ip}";
+			string blockedKey = $"{RedisPrefix}:req:blocked:{ip}";
 
 			var totalVal = await _db.StringGetAsync(totalKey);
 			var blockedVal = await _db.StringGetAsync(blockedKey);
