@@ -26,18 +26,21 @@ class Program
 		_redis = await ConnectionMultiplexer.ConnectAsync("localhost");
 		_db = _redis.GetDatabase();
 
+		AnsiConsole.Background = Color.Black;
 		AnsiConsole.Clear();
 
 		AnsiConsole.Write(new FigletText("Front House")
 			.Centered()
 			.Color(Color.Blue));
 
+		char sortKey = 't'; // Default sorting by total
+
 		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
 			{
 				while (true)
 				{
-					var data = await LoadConnectionData();
+					var data = LoadDummyData();
 
 					int totalSum = data.Sum(x => (int)x.Total);
 					int blockedSum = data.Sum(x => (int)x.Blocked);
@@ -55,11 +58,7 @@ class Program
 					{
 						containerWidth = (consoleWidth / 1.6) - 2; // Adjust for padding
 					}
-					// Replace this with the actual width of the enclosing container if available
-					// For example, you can use AnsiConsole.Console.Width to get the console width
-					// var containerWidth = AnsiConsole.Console.Width - 2; // Adjust for padding
-					// Ensure the width is not less than 1
-					//containerWidth = Math.Max(containerWidth, 1);
+					containerWidth = Math.Max(containerWidth, 1);
 
 					var blockedWidth = (int)Math.Round((double)blockedSum / maxBarValue * containerWidth);
 					var goodWidth = (int)Math.Round((double)goodSum / maxBarValue * containerWidth);
@@ -90,7 +89,6 @@ class Program
 						new Panel(new Markup("[bold]More Stats[/]"))
 							.Header("[bold yellow]Additional Stats[/]")
 							.Expand()
-						
 					);
 
 					var table = new Table()
@@ -102,32 +100,61 @@ class Program
 						.BorderColor(Color.Grey)
 						.Expand();
 
-					// get the number of rows in the terminal
-					int maxRows = AnsiConsole.Console.Profile.Height - 15; // Adjust for header and footer
+					// Sort data based on the current sort key
+					if (sortKey == 'b')
+					{
+						data = data.OrderByDescending(x => x.Blocked).ToList();
+					}
+					else
+					{
+						data = data.OrderByDescending(x => x.Total).ToList();
+					}
 
-					// sort data by total descending
-					data = data.OrderByDescending(x => x.Total).ToList();
+					int maxRows = AnsiConsole.Console.Profile.Height - 17; // Adjust for header and footer
+					int i = 0;
+					foreach (var item in data)
+					{
+						table.AddRow(
+							item.Ip,
+							item.Blocked.ToString(),
+							item.Total.ToString(),
+							item.Credibility.ToString("F2"));
 
-					//for (int i = 0; i < maxRows; i++)
-					//{
-						foreach (var item in data)
-						{
-							table.AddRow(
-								item.Ip,
-								item.Blocked.ToString(),
-								item.Total.ToString(),
-								item.Credibility.ToString("F2"));
-						}
-					//}
+						if (i == maxRows)
+							break;
+						i++;
+					}
 
 					var rightPanel = new Panel(table)
 						.Header("[bold yellow]Details[/]")
-						.Expand()
-						;
+						.Expand();
 
 					var layout = new Columns(leftPanelContent, rightPanel);
 
-					ctx.UpdateTarget(layout);
+					var sortOrderText = sortKey == 'b' ? "Sorting by: Blocked Connections" : "Sorting by: Total Connections";
+					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | Press 'b' to sort by Blocked, 't' to sort by Total[/]");
+					var footerPanel = new Panel(footerContent)
+						.BorderColor(Color.White)
+						.Expand();
+
+					var fullLayout = new Rows(
+						new Columns(leftPanelContent, rightPanel),
+						//new Rule(),
+						footerPanel
+					);
+
+					ctx.UpdateTarget(fullLayout);
+
+					// Check for key press
+					if (Console.KeyAvailable)
+					{
+						var key = Console.ReadKey(intercept: true).KeyChar;
+						if (key == 'b' || key == 't')
+						{
+							sortKey = key;
+						}
+					}
+
 					await Task.Delay(RefreshInterval);
 				}
 			});
@@ -162,8 +189,31 @@ class Program
 				stats.Add(new ConnectionStat { Ip = ip, Total = total, Blocked = blocked, Credibility = credibility });
 			}
 		}
+		return stats;
+		//return stats.OrderByDescending(s => s.Total).ToList();
+	}
 
-		return stats.OrderByDescending(s => s.Total).ToList();
+	private static List<ConnectionStat> LoadDummyData()
+	{
+		var random = new Random();
+		var dummyData = new List<ConnectionStat>();
+
+		for (int i = 0; i < 100; i++)
+		{
+			var total = random.Next(1, 1000);
+			var blocked = random.Next(0, total);
+			var credibility = 1.0 - (double)blocked / total;
+
+			dummyData.Add(new ConnectionStat
+			{
+				Ip = $"192.168.1.{i}",
+				Total = total,
+				Blocked = blocked,
+				Credibility = credibility
+			});
+		}
+
+		return dummyData;
 	}
 
 	class ConnectionStat
