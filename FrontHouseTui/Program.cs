@@ -8,12 +8,13 @@ using System.Linq;
 using System.Threading.Tasks;
 using Spectre.Console;
 using StackExchange.Redis;
+using FrontHouse.Common;
 
 class Program
 {
-	private static ConnectionMultiplexer _redis;
+	private static IConnectionMultiplexer _redis;
 	private static IDatabase _db;
-	private static readonly string RedisPrefix = "dev:req:";
+	private static string RedisPrefix = "dev:req:";
 	private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
 
 	private static readonly List<int> BlockedHistory = new();
@@ -23,7 +24,17 @@ class Program
 
 	static async Task Main(string[] args)
 	{
-		_redis = await ConnectionMultiplexer.ConnectAsync("localhost");
+		if (args.Length < 2)
+		{
+			Console.WriteLine("Usage: FrontHouseTui <RedisConnectionString> <RedisPrefix>");
+			return;
+		}
+
+		string redisConnectionString = args[0];
+		string redisPrefix = args[1];
+		RedisPrefix = redisPrefix + ":req:";
+
+		_redis = RedisConnectionFactory.GetConnection(redisConnectionString);
 		_db = _redis.GetDatabase();
 
 		AnsiConsole.Background = Color.Black;
@@ -75,7 +86,7 @@ class Program
 					int consoleWidth = AnsiConsole.Console.Profile.Width;
 					if (consoleWidth > 0)
 					{
-						containerWidth = (consoleWidth / 1.6) - 2; // Adjust for padding
+						containerWidth = (consoleWidth / 1.8) - 2; // Adjust for padding
 					}
 					containerWidth = Math.Max(containerWidth, 1);
 
@@ -164,8 +175,10 @@ class Program
 
 					ctx.UpdateTarget(fullLayout);
 
-					await Task.Delay(RefreshInterval);
-					
+					if (autoRefresh)
+					{
+						await Task.Delay(RefreshInterval);
+					}
 				}
 			});
 	}
