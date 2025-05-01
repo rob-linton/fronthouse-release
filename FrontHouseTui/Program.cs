@@ -234,7 +234,7 @@ class Program
 						var table = new Table()
 							.AddColumn($"[bold]IP[/]")
 							.AddColumn($"[bold]Blocked{((sortKey == 'b' || sortKey == 'B') ? " " + sortSymbol : "")}[/]")
-							.AddColumn($"[bold]Total{((sortKey == 't' || sortKey == 'T') ? " " + sortSymbol : "")}[/]")
+							.AddColumn($"[bold]Total{((sortKey == 's' || sortKey == 'S') ? " " + sortSymbol : "")}[/]")
 							.AddColumn($"[bold]Credibility{((sortKey == 'c' || sortKey == 'C') ? " " + sortSymbol : "")}[/]")
 							.Border(TableBorder.Rounded)
 							.BorderColor(Color.Grey)
