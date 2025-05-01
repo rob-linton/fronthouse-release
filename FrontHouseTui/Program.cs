@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Spectre.Console;
 using StackExchange.Redis;
 using FrontHouse.Common;
+using System.IO;
 
 class Program
 {
@@ -24,14 +25,44 @@ class Program
 
 	static async Task Main(string[] args)
 	{
-		if (args.Length < 2)
+		string envFilePath = ".env";
+		string redisConnectionString;
+		string redisPrefix;
+
+		if (args.Length >= 2)
 		{
-			Console.WriteLine("Usage: FrontHouseTui <RedisConnectionString> <RedisPrefix>");
-			return;
+			redisConnectionString = args[0];
+			redisPrefix = args[1];
+
+			// Save to .env file
+			File.WriteAllLines(envFilePath, new[]
+			{
+				$"REDIS_CONNECTION_STRING={redisConnectionString}",
+				$"REDIS_PREFIX={redisPrefix}"
+			});
+		}
+		else
+		{
+			// Load from .env file
+			if (File.Exists(envFilePath))
+			{
+				var lines = File.ReadAllLines(envFilePath);
+				redisConnectionString = lines.FirstOrDefault(line => line.StartsWith("REDIS_CONNECTION_STRING="))?.Split('=')[1];
+				redisPrefix = lines.FirstOrDefault(line => line.StartsWith("REDIS_PREFIX="))?.Split('=')[1];
+
+				if (string.IsNullOrEmpty(redisConnectionString) || string.IsNullOrEmpty(redisPrefix))
+				{
+					Console.WriteLine("Error: .env file is missing required values.");
+					return;
+				}
+			}
+			else
+			{
+				Console.WriteLine("Usage: FrontHouseTui <RedisConnectionString> <RedisPrefix>");
+				return;
+			}
 		}
 
-		string redisConnectionString = args[0];
-		string redisPrefix = args[1];
 		RedisPrefix = redisPrefix + ":req:";
 
 		_redis = RedisConnectionFactory.GetConnection(redisConnectionString);
