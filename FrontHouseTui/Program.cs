@@ -165,6 +165,7 @@ class Program
 
 					
 					int consoleWidth = AnsiConsole.Console.Profile.Width;
+					int consoleHeight = AnsiConsole.Console.Profile.Height;
 					var containerWidth = consoleWidth - 2; // Adjust for padding
 					
 					containerWidth = Math.Max(containerWidth, 1);
@@ -202,8 +203,17 @@ class Program
 					if (showLineChart)
 					{
 						int headerFooterHeight = consoleWidth > 120 ? 1 : 2; // Use different header/footer height based on width
-						int canvasWidth = Math.Max(0, AnsiConsole.Console.Profile.Width - 2); // Full width minus padding
-						int canvasHeight = Math.Max(0, AnsiConsole.Console.Profile.Height - headerFooterHeight);
+																			 // get the termina width and height
+
+						int width = AnsiConsole.Console.Profile.Width - 2;
+						int height = AnsiConsole.Console.Profile.Height - headerFooterHeight; 
+
+						
+						int canvasWidth = Math.Max(0, consoleWidth - 2); // Full width minus padding
+						int canvasHeight = Math.Max(0, consoleHeight - headerFooterHeight);
+						canvasWidth = Math.Min(canvasWidth, width); // Ensure canvas width does not exceed specified width
+						canvasHeight = Math.Min(canvasHeight, height); // Ensure canvas height does not exceed specified height
+
 						var lineChartCanvas = GenerateLineChartCanvas(GoodHistory, BlockedHistory, TotalHistory, canvasWidth, canvasHeight);
 						var lineChartPanel = new Panel(lineChartCanvas)
 							.Header("[bold yellow]Line Chart[/]")
@@ -378,32 +388,42 @@ class Program
 		return dummyData;
 	}
 
-	private static Canvas GenerateLineChartCanvas(List<int> goodHistory, List<int> blockedHistory, List<int> totalHistory, int width, int height)
+	private static Canvas GenerateLineChartCanvas(List<int> goodHistory, List<int> blockedHistory, List<int> totalHistory, int consoleWidth, int consoleHeight)
 	{
-		var canvas = new Canvas(width, height);
+		// Define header/footer height based on console width
+		int headerFooterHeight = consoleWidth > 120 ? 1 : 2; // Use different header/footer height based on width
+
+		// Calculate canvas dimensions
+		int canvasWidth = Math.Max(0, consoleWidth - 2); // Full width minus padding
+		int canvasHeight = Math.Max(0, consoleHeight - headerFooterHeight);
+
+		// Create the canvas with the calculated dimensions
+		var canvas = new Canvas(canvasWidth, canvasHeight);
+
 		var max = Math.Max(goodHistory.Max(), Math.Max(blockedHistory.Max(), totalHistory.Max()));
 
 		if (max == 0) return canvas; // Avoid division by zero
 
+
 		// Plot Good History
-		for (int i = 0; i < goodHistory.Count && i < width; i++)
+		for (int i = 0; i < goodHistory.Count && i < canvasWidth; i++)
 		{
-			int y = height - 1 - (int)((double)goodHistory[i] / max * (height - 1));
+			int y = canvasHeight - 1 - (int)((double)goodHistory[i] / max * (canvasHeight - 1));
 			canvas.SetPixel(i, y, Color.Green);
 		}
 
 		// Plot Blocked History
-		for (int i = 0; i < blockedHistory.Count && i < width; i++)
+		for (int i = 0; i < blockedHistory.Count && i < canvasWidth; i++)
 		{
-			int y = height - 1 - (int)((double)blockedHistory[i] / max * (height - 1));
-			canvas.SetPixel(i, y, Color.Red);
+			int y = canvasHeight - 1 - (int)((double)blockedHistory[i] / max * (canvasHeight - 1));
+			//canvas.SetPixel(i, y, Color.Red);
 		}
 
 		// Plot Total History
-		for (int i = 0; i < totalHistory.Count && i < width; i++)
+		for (int i = 0; i < totalHistory.Count && i < canvasWidth; i++)
 		{
-			int y = height - 1 - (int)((double)totalHistory[i] / max * (height - 1));
-			canvas.SetPixel(i, y, Color.Blue);
+			int y = canvasHeight - 1 - (int)((double)totalHistory[i] / max * (canvasHeight - 1));
+			//canvas.SetPixel(i, y, Color.Blue);
 		}
 
 		return canvas;
