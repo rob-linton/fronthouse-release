@@ -11,6 +11,7 @@ using StackExchange.Redis;
 using FrontHouse.Common;
 using System.IO;
 using Spectre.Console.Rendering;
+using System.Text;
 
 class Program
 {
@@ -79,6 +80,7 @@ class Program
 		char sortKey = 't'; // Default sorting by total
 		bool autoRefresh = true; // Automatic refresh is on by default
 		int refreshDelay = 2; // Default refresh delay in seconds
+		bool showLineChart = false;
 
 		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
@@ -94,6 +96,11 @@ class Program
 						if (key == 'b' || key == 't')
 						{
 							sortKey = key;
+							showLineChart = false; // Switch back to table view
+						}
+						else if (key == 'c')
+						{
+							showLineChart = true; // Switch to line chart view
 						}
 						else if (char.IsDigit(key))
 						{
@@ -160,77 +167,84 @@ class Program
 						.CenterLabel()
 						.AddItem("", Math.Round((double)totalSum / maxBarValue * 100), Color.Blue);
 
-					var panels = new List<IRenderable>
-					{
-						new Panel(new Rows(blockedChart, goodChart, totalChart))
-							.Header("[bold yellow]Connection Overview[/]")
-							.Expand()
-					};
-
-					if (consoleWidth >= 120)
-					{
-						panels.Add(new Panel(new Markup("[bold]More Stats[/]"))
-							.Header("[bold yellow]Additional Stats[/]")
-							.Expand());
-					}
-
-					var leftPanelContent = new Rows(panels);
-
-					var table = new Table()
-						.AddColumn("[bold]IP[/]")
-						.AddColumn("[bold]Blocked[/]")
-						.AddColumn("[bold]Total[/]")
-						.AddColumn("[bold]Credibility[/]")
-						.Border(TableBorder.Rounded)
-						.BorderColor(Color.Grey)
+					var connectionOverviewPanel = new Panel(new Rows(blockedChart, goodChart, totalChart))
+						.Header("[bold yellow]Connection Overview[/]")
 						.Expand();
-
-					// Sort data based on the current sort key
-					if (sortKey == 'b')
-					{
-						currentData = currentData.OrderByDescending(x => x.Blocked).ToList();
-					}
-					else
-					{
-						currentData = currentData.OrderByDescending(x => x.Total).ToList();
-					}
-
-					int headerFooterHeight = consoleWidth > 120 ? 15 : 24; // Use different header/footer height based on width
-					int maxRows = Math.Max(0, AnsiConsole.Console.Profile.Height - headerFooterHeight); // Calculate available rows
-
-					int i = 0;
-					foreach (var item in currentData)
-					{
-						table.AddRow(
-							item.Ip,
-							item.Blocked.ToString(),
-							item.Total.ToString(),
-							item.Credibility.ToString("F2"));
-
-						if (i == maxRows - 1) // Adjust for zero-based index
-							break;
-						i++;
-					}
-
-					var rightPanel = new Panel(table)
-						.Header("[bold yellow]Details[/]")
-						.Expand();
-
-					var layout = new Columns(leftPanelContent, rightPanel);
 
 					var sortOrderText = sortKey == 'b' ? "Sorting by: Blocked Connections" : "Sorting by: Total Connections";
 					var refreshStatus = autoRefresh ? $"Auto Refresh: {refreshDelay} sec" : "Auto Refresh: Off";
-					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 'b' to sort by Blocked, 't' to sort by Total, '1-9' to set refresh delay, '0' to turn off refresh, 'q' to quit[/]");
+					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 'b' to sort by Blocked, 't' to sort by Total, '1-9' to set refresh delay, '0' to turn off refresh, 'c' to show line chart, 'q' to quit[/]");
 					var footerPanel = new Panel(footerContent)
 						.BorderColor(Color.White)
 						.Expand();
 
-					var fullLayout = new Rows(
-						layout,
-						footerPanel
-					);
+					if (showLineChart)
+					{
+						var lineChartContent = GenerateLineChart(GoodHistory, BlockedHistory, TotalHistory, consoleWidth - 2);
+						var lineChartPanel = new Panel(new Markup(lineChartContent))
+							.Header("[bold yellow]Line Chart[/]")
+							.Expand();
 
-					ctx.UpdateTarget(fullLayout);
+						var layout = new Columns(connectionOverviewPanel, lineChartPanel);
+
+						var fullLayout = new Rows(
+							layout,
+							footerPanel
+						);
+
+						ctx.UpdateTarget(fullLayout);
+					}
+					else
+					{
+						var table = new Table()
+							.AddColumn("[bold]IP[/]")
+							.AddColumn("[bold]Blocked[/]")
+							.AddColumn("[bold]Total[/]")
+							.AddColumn("[bold]Credibility[/]")
+							.Border(TableBorder.Rounded)
+							.BorderColor(Color.Grey)
+							.Expand();
+
+						// Sort data based on the current sort key
+						if (sortKey == 'b')
+						{
+							currentData = currentData.OrderByDescending(x => x.Blocked).ToList();
+						}
+						else
+						{
+							currentData = currentData.OrderByDescending(x => x.Total).ToList();
+						}
+
+						int headerFooterHeight = consoleWidth > 120 ? 15 : 24; // Use different header/footer height based on width
+						int maxRows = Math.Max(0, AnsiConsole.Console.Profile.Height - headerFooterHeight); // Calculate available rows
+
+						int i = 0;
+						foreach (var item in currentData)
+						{
+							table.AddRow(
+								item.Ip,
+								item.Blocked.ToString(),
+								item.Total.ToString(),
+								item.Credibility.ToString("F2"));
+
+							if (i == maxRows - 1) // Adjust for zero-based index
+								break;
+							i++;
+						}
+
+						var rightPanel = new Panel(table)
+							.Header("[bold yellow]Details[/]")
+							.Expand();
+
+						var layout = new Columns(connectionOverviewPanel, rightPanel);
+
+						var fullLayout = new Rows(
+							layout,
+							footerPanel
+						);
+
+						ctx.UpdateTarget(fullLayout);
+					}
 
 					await Task.Delay(500);
 					elapsedMilliseconds += 500;
@@ -292,6 +306,33 @@ class Program
 		}
 
 		return dummyData;
+	}
+
+	private static string GenerateLineChart(List<int> goodHistory, List<int> blockedHistory, List<int> totalHistory, int width)
+	{
+		var max = Math.Max(goodHistory.Max(), Math.Max(blockedHistory.Max(), totalHistory.Max()));
+		var chart = new StringBuilder();
+
+		for (int i = 0; i < 10; i++) // 10 lines for the chart
+		{
+			chart.Append("|");
+			for (int j = 0; j < width; j++)
+			{
+				int goodValue = j < goodHistory.Count ? goodHistory[j] : 0;
+				int blockedValue = j < blockedHistory.Count ? blockedHistory[j] : 0;
+				int totalValue = j < totalHistory.Count ? totalHistory[j] : 0;
+
+				char point = ' ';
+				if (goodValue >= (max * (10 - i) / 10)) point = 'G';
+				if (blockedValue >= (max * (10 - i) / 10)) point = 'B';
+				if (totalValue >= (max * (10 - i) / 10)) point = 'T';
+
+				chart.Append(point);
+			}
+			chart.AppendLine();
+		}
+
+		return chart.ToString();
 	}
 
 	class ConnectionStat
