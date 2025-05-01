@@ -219,11 +219,23 @@ class Program
 					}
 					else
 					{
+						// Determine sort symbol
+						string sortSymbol = sortKey switch
+						{
+							'b' => "↓",
+							'c' => "↓",
+							'B' => "↑",
+							'C' => "↑",
+							'T' => "↑",
+							_ => "↓"
+						};
+
+						// Update table headers with sort symbol, ensuring proper markup
 						var table = new Table()
-							.AddColumn("[bold]IP[/]")
-							.AddColumn("[bold]Blocked[/]")
-							.AddColumn("[bold]Total[/]")
-							.AddColumn("[bold]Credibility[/]")
+							.AddColumn($"[bold]IP[/]")
+							.AddColumn($"[bold]Blocked{((sortKey == 'b' || sortKey == 'B') ? " " + sortSymbol : "")}[/]")
+							.AddColumn($"[bold]Total{((sortKey == 't' || sortKey == 'T') ? " " + sortSymbol : "")}[/]")
+							.AddColumn($"[bold]Credibility{((sortKey == 'c' || sortKey == 'C') ? " " + sortSymbol : "")}[/]")
 							.Border(TableBorder.Rounded)
 							.BorderColor(Color.Grey)
 							.Expand();
