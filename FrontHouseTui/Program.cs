@@ -139,9 +139,13 @@ class Program
 
 					var containerWidth = 60.0;
 					int consoleWidth = AnsiConsole.Console.Profile.Width;
-					if (consoleWidth > 0)
+					if (consoleWidth > 120)
 					{
-						containerWidth = (consoleWidth / 1.8) - 2; // Adjust for padding
+						containerWidth = (consoleWidth / 1.4) - 2; // Adjust for padding
+					}
+					else
+					{
+						containerWidth = consoleWidth - 2; // Adjust for padding
 					}
 					containerWidth = Math.Max(containerWidth, 1);
 
@@ -149,25 +153,13 @@ class Program
 					var goodWidth = (int)Math.Round((double)goodSum / maxBarValue * containerWidth);
 					var totalWidth = (int)Math.Round((double)totalSum / maxBarValue * containerWidth);
 
-					var blockedChart = new BarChart()
-						.Width(blockedWidth)
-						.Label("[bold red]Blocked[/]")
-						.CenterLabel()
-						.AddItem("", Math.Round((double)blockedSum / maxBarValue * 100), Color.Red);
+					var breakdownChart = new BreakdownChart()
+						.Width((int)containerWidth)
+						.AddItem("Good", goodSum, Color.Green)
+						.AddItem("Blocked", blockedSum, Color.Red)
+						.AddItem("Total", totalSum, Color.Blue);
 
-					var goodChart = new BarChart()
-						.Width(goodWidth)
-						.Label("[bold green]Good[/]")
-						.CenterLabel()
-						.AddItem("", Math.Round((double)goodSum / maxBarValue * 100), Color.Green);
-
-					var totalChart = new BarChart()
-						.Width(totalWidth)
-						.Label("[bold blue]Total[/]")
-						.CenterLabel()
-						.AddItem("", Math.Round((double)totalSum / maxBarValue * 100), Color.Blue);
-
-					var connectionOverviewPanel = new Panel(new Rows(blockedChart, goodChart, totalChart))
+					var connectionOverviewPanel = new Panel(breakdownChart)
 						.Header("[bold yellow]Connection Overview[/]")
 						.Expand();
 
@@ -180,8 +172,11 @@ class Program
 
 					if (showLineChart)
 					{
-						var lineChartContent = GenerateLineChart(GoodHistory, BlockedHistory, TotalHistory, consoleWidth - 2);
-						var lineChartPanel = new Panel(new Markup(lineChartContent))
+						int headerFooterHeight = consoleWidth > 120 ? 15 : 24; // Use different header/footer height based on width
+						int canvasWidth = Math.Max(0, AnsiConsole.Console.Profile.Width - 2); // Full width minus padding
+						int canvasHeight = Math.Max(0, AnsiConsole.Console.Profile.Height - headerFooterHeight);
+						var lineChartCanvas = GenerateLineChartCanvas(GoodHistory, BlockedHistory, TotalHistory, canvasWidth, canvasHeight);
+						var lineChartPanel = new Panel(lineChartCanvas)
 							.Header("[bold yellow]Line Chart[/]")
 							.Expand();
 
@@ -308,31 +303,35 @@ class Program
 		return dummyData;
 	}
 
-	private static string GenerateLineChart(List<int> goodHistory, List<int> blockedHistory, List<int> totalHistory, int width)
+	private static Canvas GenerateLineChartCanvas(List<int> goodHistory, List<int> blockedHistory, List<int> totalHistory, int width, int height)
 	{
+		var canvas = new Canvas(width, height);
 		var max = Math.Max(goodHistory.Max(), Math.Max(blockedHistory.Max(), totalHistory.Max()));
-		var chart = new StringBuilder();
 
-		for (int i = 0; i < 10; i++) // 10 lines for the chart
+		if (max == 0) return canvas; // Avoid division by zero
+
+		// Plot Good History
+		for (int i = 0; i < goodHistory.Count && i < width; i++)
 		{
-			chart.Append("|");
-			for (int j = 0; j < width; j++)
-			{
-				int goodValue = j < goodHistory.Count ? goodHistory[j] : 0;
-				int blockedValue = j < blockedHistory.Count ? blockedHistory[j] : 0;
-				int totalValue = j < totalHistory.Count ? totalHistory[j] : 0;
-
-				char point = ' ';
-				if (goodValue >= (max * (10 - i) / 10)) point = 'G';
-				if (blockedValue >= (max * (10 - i) / 10)) point = 'B';
-				if (totalValue >= (max * (10 - i) / 10)) point = 'T';
-
-				chart.Append(point);
-			}
-			chart.AppendLine();
+			int y = height - 1 - (int)((double)goodHistory[i] / max * (height - 1));
+			canvas.SetPixel(i, y, Color.Green);
 		}
 
-		return chart.ToString();
+		// Plot Blocked History
+		for (int i = 0; i < blockedHistory.Count && i < width; i++)
+		{
+			int y = height - 1 - (int)((double)blockedHistory[i] / max * (height - 1));
+			canvas.SetPixel(i, y, Color.Red);
+		}
+
+		// Plot Total History
+		for (int i = 0; i < totalHistory.Count && i < width; i++)
+		{
+			int y = height - 1 - (int)((double)totalHistory[i] / max * (height - 1));
+			canvas.SetPixel(i, y, Color.Blue);
+		}
+
+		return canvas;
 	}
 
 	class ConnectionStat
