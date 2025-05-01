@@ -77,11 +77,14 @@ class Program
 
 		char sortKey = 't'; // Default sorting by total
 		bool autoRefresh = true; // Automatic refresh is on by default
+		int refreshDelay = 2; // Default refresh delay in seconds
 
 		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
 			{
-				var data = LoadDummyData();
+				List<ConnectionStat> currentData = LoadDummyData();
+				int elapsedMilliseconds = 0;
+
 				while (true)
 				{
 					if (Console.KeyAvailable)
@@ -91,20 +94,29 @@ class Program
 						{
 							sortKey = key;
 						}
-						else if (key == 'r')
+						else if (char.IsDigit(key))
 						{
-							autoRefresh = !autoRefresh; // Toggle automatic refresh
+							int delay = key - '0';
+							if (delay == 0)
+							{
+								autoRefresh = false; // Turn off auto-refresh
+							}
+							else
+							{
+								autoRefresh = true;
+								refreshDelay = delay; // Set new refresh delay
+							}
 						}
 					}
-					
-					if (autoRefresh)
-					{
-						data = LoadDummyData();
-					}
-					
 
-					int totalSum = data.Sum(x => (int)x.Total);
-					int blockedSum = data.Sum(x => (int)x.Blocked);
+					if (autoRefresh && elapsedMilliseconds >= refreshDelay * 1000)
+					{
+						currentData = LoadDummyData();
+						elapsedMilliseconds = 0; // Reset elapsed time after data load
+					}
+
+					int totalSum = currentData.Sum(x => (int)x.Total);
+					int blockedSum = currentData.Sum(x => (int)x.Blocked);
 					int goodSum = totalSum - blockedSum;
 
 					AddHistory(BlockedHistory, blockedSum);
@@ -164,16 +176,16 @@ class Program
 					// Sort data based on the current sort key
 					if (sortKey == 'b')
 					{
-						data = data.OrderByDescending(x => x.Blocked).ToList();
+						currentData = currentData.OrderByDescending(x => x.Blocked).ToList();
 					}
 					else
 					{
-						data = data.OrderByDescending(x => x.Total).ToList();
+						currentData = currentData.OrderByDescending(x => x.Total).ToList();
 					}
 
-					int maxRows = AnsiConsole.Console.Profile.Height - 17; // Adjust for header and footer
+					int maxRows = AnsiConsole.Console.Profile.Height - 16; // Adjust for header and footer
 					int i = 0;
-					foreach (var item in data)
+					foreach (var item in currentData)
 					{
 						table.AddRow(
 							item.Ip,
@@ -193,8 +205,8 @@ class Program
 					var layout = new Columns(leftPanelContent, rightPanel);
 
 					var sortOrderText = sortKey == 'b' ? "Sorting by: Blocked Connections" : "Sorting by: Total Connections";
-					var refreshStatus = autoRefresh ? "Auto Refresh: On" : "Auto Refresh: Off";
-					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 'b' to sort by Blocked, 't' to sort by Total, 'r' to toggle refresh[/]");
+					var refreshStatus = autoRefresh ? $"Auto Refresh: {refreshDelay} sec" : "Auto Refresh: Off";
+					var footerContent = new Markup($"[bold yellow on black]{sortOrderText} | {refreshStatus} | Press 'b' to sort by Blocked, 't' to sort by Total, '1-9' to set refresh delay, '0' to turn off refresh[/]");
 					var footerPanel = new Panel(footerContent)
 						.BorderColor(Color.White)
 						.Expand();
@@ -206,10 +218,8 @@ class Program
 
 					ctx.UpdateTarget(fullLayout);
 
-					if (autoRefresh)
-					{
-						await Task.Delay(RefreshInterval);
-					}
+					await Task.Delay(500);
+					elapsedMilliseconds += 500;
 				}
 			});
 	}
