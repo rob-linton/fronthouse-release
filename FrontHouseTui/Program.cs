@@ -10,6 +10,7 @@ using Spectre.Console;
 using StackExchange.Redis;
 using FrontHouse.Common;
 using System.IO;
+using Spectre.Console.Rendering;
 
 class Program
 {
@@ -159,14 +160,21 @@ class Program
 						.CenterLabel()
 						.AddItem("", Math.Round((double)totalSum / maxBarValue * 100), Color.Blue);
 
-					var leftPanelContent = new Rows(
+					var panels = new List<IRenderable>
+					{
 						new Panel(new Rows(blockedChart, goodChart, totalChart))
 							.Header("[bold yellow]Connection Overview[/]")
-							.Expand(),
-						consoleWidth < 80 ? null : new Panel(new Markup("[bold]More Stats[/]"))
-							.Header("[bold yellow]Additional Stats[/]")
 							.Expand()
-					);
+					};
+
+					if (consoleWidth >= 120)
+					{
+						panels.Add(new Panel(new Markup("[bold]More Stats[/]"))
+							.Header("[bold yellow]Additional Stats[/]")
+							.Expand());
+					}
+
+					var leftPanelContent = new Rows(panels);
 
 					var table = new Table()
 						.AddColumn("[bold]IP[/]")
@@ -187,7 +195,7 @@ class Program
 						currentData = currentData.OrderByDescending(x => x.Total).ToList();
 					}
 
-					int headerFooterHeight = 27; // Adjust this value based on actual header and footer height
+					int headerFooterHeight = consoleWidth > 120 ? 15 : 24; // Use different header/footer height based on width
 					int maxRows = Math.Max(0, AnsiConsole.Console.Profile.Height - headerFooterHeight); // Calculate available rows
 
 					int i = 0;
