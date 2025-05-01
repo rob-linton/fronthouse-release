@@ -270,7 +270,12 @@ class Program
 						}
 
 						int colWidth = Math.Max(0, (int)(AnsiConsole.Console.Profile.Width - 74)); // Calculate column width
-						var dataKeys = _redis.GetServer(_redis.GetEndPoints().First()).Keys(pattern: $"{RedisPrefix}*").ToArray();
+						
+						var dataKeys = _redis.GetServer(_redis.GetEndPoints().First())
+							.Keys(pattern: $"{RedisPrefix}*", pageSize: 1000)
+							.Where(key => !key.ToString().StartsWith($"{RedisPrefix}:req"))
+							.ToArray();
+						
 						var dataTable = new Table()
 							.AddColumn(new TableColumn("[bold]Key[/]").Width(colWidth))
 							.AddColumn("[bold]Value[/]")
