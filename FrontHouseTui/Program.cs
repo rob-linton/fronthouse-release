@@ -23,7 +23,7 @@ class Program
 	private static readonly List<int> BlockedHistory = new();
 	private static readonly List<int> GoodHistory = new();
 	private static readonly List<int> TotalHistory = new();
-	private static readonly int HistoryLength = 50;
+	private static int HistoryLength = 50;
 
 	static async Task Main(string[] args)
 	{
@@ -201,7 +201,7 @@ class Program
 
 					if (showLineChart)
 					{
-						int headerFooterHeight = consoleWidth > 120 ? 15 : 24; // Use different header/footer height based on width
+						int headerFooterHeight = consoleWidth > 120 ? 1 : 2; // Use different header/footer height based on width
 						int canvasWidth = Math.Max(0, AnsiConsole.Console.Profile.Width - 2); // Full width minus padding
 						int canvasHeight = Math.Max(0, AnsiConsole.Console.Profile.Height - headerFooterHeight);
 						var lineChartCanvas = GenerateLineChartCanvas(GoodHistory, BlockedHistory, TotalHistory, canvasWidth, canvasHeight);
@@ -321,6 +321,9 @@ class Program
 
 	private static void AddHistory(List<int> history, int value)
 	{
+		// historyLength = width of the terminal
+		HistoryLength = Math.Max(1, AnsiConsole.Console.Profile.Width - 2); // Adjust for padding
+
 		if (history.Count >= HistoryLength)
 			history.RemoveAt(0);
 		history.Add(value);
