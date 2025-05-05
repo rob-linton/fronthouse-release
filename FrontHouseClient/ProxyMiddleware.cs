@@ -19,6 +19,10 @@ public class ProxyMiddleware
 		_next = next;
 	}
 
+	//
+	// start the main ingestion
+	//
+
 	public async Task Invoke(HttpContext context)
 	{
 		var route = ProxyConfig.Current?.Routes.FirstOrDefault(r => r.CompiledRegex.IsMatch(context.Request.Path));
@@ -212,37 +216,80 @@ public class ProxyMiddleware
 		// set the host
 		requestMessage.Headers.Host = targetUri.Host;
 
+		//
+		// now we can send the request
+		//
+
+	
 
 		HttpResponseMessage? responseMessage = null;
+		HttpResponseMessage? responseWafMessage = null;
 		Exception? lastEx = null;
 
-		for (int attempt = 0; attempt <= (route.RetryPolicy?.MaxRetries ?? 0); attempt++)
-		{
-			
-			try
-			{
-				responseMessage = await httpClient.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead);
-				
-				
-				if (responseMessage.IsSuccessStatusCode)
-				{
-					// Log success
-					Console.WriteLine($"*** => ℹ️ [Information] Request to {targetUrl} succeeded");
-				}
-				else
-				{
-					Console.WriteLine($"*** => ℹ️ [Information] Request to {targetUrl} failed with status code {(int)responseMessage.StatusCode}");
-					//Console.WriteLine($"   Response: {await responseMessage.Content.ReadAsStringAsync()}");
-				}
-				break;
-			}
-			catch (Exception ex)
-			{
-				lastEx = ex;
-				route.RecordFailure();  // Use new failure tracking
+		// TODO send request to HAproxy Coraza
+		// if the result is 200 then continue as normal
+		// if the request is a 400 then dont send the request and process a 400 as per normal
 
-				if (attempt < (route.RetryPolicy?.MaxRetries ?? 0))
-					await Task.Delay(route.RetryPolicy?.RetryDelayMs ?? 0);
+		// send to WAF
+		bool requestOK = true;
+		if (EnvHelper.GetBool("CORAZA_ENABLED", false))
+		{
+			var wafUrl = EnvHelper.Require("CORAZA_URL");
+			var wafRequest = new HttpRequestMessage(HttpMethod.Post, wafUrl)
+			{
+				Content = new StringContent(JsonSerializer.Serialize(new
+				{
+					ip = clientIp,
+					path = context.Request.Path,
+					method = context.Request.Method,
+					headers = context.Request.Headers.ToDictionary(h => h.Key, h => h.Value.ToString()),
+					body = await new StreamReader(bodyStream).ReadToEndAsync()
+				}), System.Text.Encoding.UTF8, "application/json")
+			};
+
+			responseWafMessage = await httpClient.SendAsync(wafRequest);
+			if (responseWafMessage.StatusCode != HttpStatusCode.OK)
+			{
+				//context.Response.StatusCode = (int)responseWafMessage.StatusCode;
+				//await context.Response.WriteAsync($"WAF error: {await responseWafMessage.Content.ReadAsStringAsync()}");
+				//return;
+
+				// set the response to 400
+				responseMessage = responseWafMessage;
+				requestOK = false;
+			}
+		}
+
+		if (requestOK)
+		{
+			for (int attempt = 0; attempt <= (route.RetryPolicy?.MaxRetries ?? 0); attempt++)
+			{
+
+				try
+				{
+					responseMessage = await httpClient.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead);
+
+
+					if (responseMessage.IsSuccessStatusCode)
+					{
+						// Log success
+						Console.WriteLine($"*** => ℹ️ [Information] Request to {targetUrl} succeeded");
+					}
+					else
+					{
+						Console.WriteLine($"*** => ℹ️ [Information] Request to {targetUrl} failed with status code {(int)responseMessage.StatusCode}");
+						//Console.WriteLine($"   Response: {await responseMessage.Content.ReadAsStringAsync()}");
+					}
+					break;
+				}
+				catch (Exception ex)
+				{
+					lastEx = ex;
+					route.RecordFailure();  // Use new failure tracking
+
+					if (attempt < (route.RetryPolicy?.MaxRetries ?? 0))
+						await Task.Delay(route.RetryPolicy?.RetryDelayMs ?? 0);
+				}
 			}
 		}
 

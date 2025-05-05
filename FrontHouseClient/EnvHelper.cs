@@ -46,4 +46,14 @@ public static class EnvHelper
 		Console.WriteLine($"[ENV] Warning: {key} is not a valid integer. Using fallback: {fallback}");
 		return fallback;
 	}
+
+	// get bool
+	public static bool GetBool(string key, bool fallback)
+	{
+		var value = Env.GetString(key);
+		if (bool.TryParse(value, out var result)) return result;
+
+		Console.WriteLine($"[ENV] Warning: {key} is not a valid boolean. Using fallback: {fallback}");
+		return fallback;
+	}
 }
