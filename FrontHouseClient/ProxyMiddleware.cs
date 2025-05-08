@@ -232,9 +232,9 @@ public class ProxyMiddleware
 
 		// send to WAF
 		bool requestOK = true;
-		if (EnvHelper.GetBool("CORAZA_ENABLED", false))
+		if (EnvHelper.GetBool("OWASP_CRS_ENABLED", false))
 		{
-			var wafUrl = EnvHelper.Require("CORAZA_URL");
+			var wafUrl = EnvHelper.Require("OWASP_CRS_URL");
 			var wafRequest = new HttpRequestMessage(HttpMethod.Post, wafUrl)
 			{
 				Content = new StringContent(JsonSerializer.Serialize(new
