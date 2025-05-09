@@ -226,7 +226,7 @@ public class ProxyMiddleware
 		HttpResponseMessage? responseWafMessage = null;
 		Exception? lastEx = null;
 
-		// TODO send request to HAproxy Coraza
+		// TODO send request to OWASP CRS
 		// if the result is 200 then continue as normal
 		// if the request is a 400 then dont send the request and process a 400 as per normal
 
