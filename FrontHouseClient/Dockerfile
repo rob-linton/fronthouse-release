@@ -44,7 +44,6 @@ RUN chmod +x FrontHouseClient FrontHouseLetsEncrypt FrontHouseTui
 COPY FrontHouseClient/startup.sh ./startup.sh
 RUN chmod +x ./startup.sh
 
-
 ENTRYPOINT ["/bin/bash", "./startup.sh"]
 
 #ENTRYPOINT ["/bin/bash"]

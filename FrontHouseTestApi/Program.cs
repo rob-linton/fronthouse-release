@@ -86,4 +86,6 @@ app.Map("{*url}", async context =>
 	}
 });
 
+Console.WriteLine("Starting owasp backend server...");
 app.Run();
+
