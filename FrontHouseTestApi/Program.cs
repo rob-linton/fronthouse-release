@@ -4,7 +4,17 @@ using Microsoft.Extensions.Hosting;
 using System.IO;
 using System.Threading.Tasks;
 
-var app = WebApplication.Create();
+var builder = WebApplication.CreateBuilder(args);
+
+// Configure logging filters
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.Kestrel", LogLevel.Warning);
+builder.Logging.AddFilter("Grpc", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
+
+var app = builder.Build();
 
 app.MapGet("/ping", () => "pong");
 
@@ -36,7 +46,7 @@ app.Map("{*url}", async context =>
 
 	Console.WriteLine("========================");
 
-	if (path.StartsWith("/good/"))
+	if (path.StartsWith("/fronthouse-good-good-good-test/"))
 	{
 		context.Response.StatusCode = 200;
 
@@ -52,7 +62,7 @@ app.Map("{*url}", async context =>
 
 		await context.Response.WriteAsync("OK");
 	}
-	else if (path.StartsWith("/bad/"))
+	else if (path.StartsWith("/fronthouse-bad-bad-bad-test/"))
 	{
 		context.Response.StatusCode = 400;
 
@@ -71,8 +81,8 @@ app.Map("{*url}", async context =>
 	}
 	else
 	{
-		context.Response.StatusCode = 404;
-		await context.Response.WriteAsync("Not Found");
+		context.Response.StatusCode = 200;
+		await context.Response.WriteAsync("OK");
 	}
 });
 
