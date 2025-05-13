@@ -23,7 +23,7 @@ services:
     restart: unless-stopped
     environment:
       BACKEND: http://fronthouse-owasp-backend
-      PORT: 80
+      PORT: 8080
     volumes:
       - fronthouse_owasp:/etc/modsecurity.d/owasp-crs/rules
 
