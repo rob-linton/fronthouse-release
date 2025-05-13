@@ -50,12 +50,12 @@ try
 	builder.Services.AddGrpcHealthChecks();
 	builder.Services.AddControllers();
 
-	builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-	builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);
-	builder.Logging.AddFilter("Microsoft.Kestrel", LogLevel.Warning);
-	builder.Logging.AddFilter("Grpc", LogLevel.Warning);
-	builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
-	builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
+	//builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+	//builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);
+	//builder.Logging.AddFilter("Microsoft.Kestrel", LogLevel.Warning);
+	//builder.Logging.AddFilter("Grpc", LogLevel.Warning);
+	//builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+	//builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
 
 	builder.WebHost.ConfigureKestrel(options =>
 	{

@@ -21,6 +21,8 @@ services:
     image: owasp/modsecurity-crs:nginx
     container_name: fronthouse-owasp
     restart: unless-stopped
+    ports:
+      - "8080:8080"
     environment:
       BACKEND: http://fronthouse-owasp-backend:8081
       PORT: 8080
@@ -31,6 +33,8 @@ services:
     image: registry.invalid/example/fronthouse-test-api
     container_name: fronthouse-owasp-backend
     restart: unless-stopped
+    ports:
+      - "8081:8081"
     volumes:
       - fronthouse_owasp:/app/owasp
 

@@ -234,7 +234,10 @@ public class ProxyMiddleware
 		bool requestOK = true;
 		if (EnvHelper.GetBool("OWASP_CRS_ENABLED", false))
 		{
+			
+
 			var wafUrl = EnvHelper.Require("OWASP_CRS_URL");
+
 			var wafRequest = new HttpRequestMessage(HttpMethod.Post, wafUrl)
 			{
 				Content = new StringContent(JsonSerializer.Serialize(new
