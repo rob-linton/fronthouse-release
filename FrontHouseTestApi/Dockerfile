@@ -30,7 +30,7 @@ RUN rm -f FrontHouseTestApi.dbg
 # Set executable permissions
 RUN chmod +x FrontHouseTestApi
 
-ENV ASPNETCORE_URLS=http://0.0.0.0:80
+ENV ASPNETCORE_URLS=http://0.0.0.0:8081
 
 ENTRYPOINT ["./FrontHouseTestApi"]
 
