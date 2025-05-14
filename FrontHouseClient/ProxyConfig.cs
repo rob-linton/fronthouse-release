@@ -186,7 +186,7 @@ public class ProxyConfig : INotifyPropertyChanged
 						Console.WriteLine("Configuration updated from API.");
 
 						// Download OWASP CRS files when config.json changes
-						await ConfigLoader.DownloadOwaspCrsFilesAsync(key, "/app/owasp-crs", logger);
+						await ConfigLoader.DownloadOwaspCrsFilesAsync(key, "/app/owasp", logger);
 					}
 					else
 					{

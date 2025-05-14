@@ -27,7 +27,7 @@ services:
       BACKEND: http://fronthouse-owasp-backend:8081
       PORT: 8080
     volumes:
-      - fronthouse_owasp:/etc/modsecurity.d/owasp-crs/rules
+      - fronthouse_owasp:/etc/modsecurity.d/owasp-crs
 
   fronthouse-owasp-backend:
     image: registry.invalid/example/fronthouse-test-api

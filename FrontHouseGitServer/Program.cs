@@ -86,7 +86,8 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 	var tempDir = Path.GetTempPath();
 #endif
 
-
+	// add a random folder on the end of the temp path
+	tempDir = Path.Combine(tempDir, Guid.NewGuid().ToString());
 	Console.WriteLine($"[TempDir] {tempDir}");
 
 	string[] bits = tenantId.Split(':');
@@ -467,27 +468,12 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 	}
 	finally
 	{
-		//
-		// delete the pack file
-		try
-		{
-			File.Delete(tempPath);
-		}
-		catch { }
-
 		// delete the entire unpackDir directory
 		// and its contents
 		try
 		{
-			//Helper.ClearReadOnlyAttributes(unpackDir);
-			//Directory.Delete(unpackDir, true);
-		}
-		catch { }
-
-		// unpackDir
-		try
-		{
-			//Directory.Delete(checkoutDir, true);
+			Helper.ClearReadOnlyAttributes(tempDir);
+			Directory.Delete(tempDir, true);
 		}
 		catch { }
 	}
