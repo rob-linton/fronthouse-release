@@ -77,6 +77,9 @@ public static class ConfigLoader
                 throw new ConfigurationException("Failed to deserialize configuration from API", new[] { new ValidationFailure("Config", "Deserialization returned null") });
             }
 
+            // Optional verification logging
+            logger?.LogInformation($"Loaded config comment: {config.Comment}");
+
             if (appConfig == null)
             {
                 throw new ConfigurationException("Failed to deserialize AppConfig from API", new[] { new ValidationFailure("AppConfig", "Deserialization returned null") });

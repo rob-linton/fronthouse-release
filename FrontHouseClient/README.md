@@ -243,7 +243,8 @@ In **production mode**, the proxy evaluates each request against a set of escala
       ]
     }
   ],
-  "ServerHeader": "FrontHouse/1.0"
+  "ServerHeader": "FrontHouse/1.0",
+  "Comment": "Optional comment describing this configuration"
 }
 ```
 

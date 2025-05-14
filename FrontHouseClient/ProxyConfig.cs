@@ -93,6 +93,8 @@ public class ProxyConfig : INotifyPropertyChanged
 
 	public string? ServerHeader { get; set; }
 
+	public string? Comment { get; set; }
+
 	public static async Task<ProxyConfig> LoadAsync(string key, ILogger? logger = null)
 	{
 		var config = await ConfigLoader.LoadConfigAsync(key, logger);
