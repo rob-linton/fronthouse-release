@@ -264,10 +264,32 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		Console.WriteLine($"[Push] Unpacked pack file for '{tenantId}'");
 
-		
+		// Checkout the repository to a temporary directory
+		var checkoutDir = Path.Combine("/tmp", $"{tenantId}-checkout");
+		Directory.CreateDirectory(checkoutDir);
 
-		//ctx.Response.ContentType = "application/x-git-receive-pack-result";
+		var checkoutProcess = new Process
+		{
+			StartInfo = new ProcessStartInfo
+			{
+				FileName = "git",
+				Arguments = $"--work-tree={checkoutDir} checkout -f main -- .",
+				WorkingDirectory = unpackDir,
+				RedirectStandardOutput = true,
+				RedirectStandardError = true,
+				UseShellExecute = false
+			}
+		};
 
+		checkoutProcess.Start();
+		string checkoutStdout = await checkoutProcess.StandardOutput.ReadToEndAsync();
+		string checkoutStderr = await checkoutProcess.StandardError.ReadToEndAsync();
+		checkoutProcess.WaitForExit();
+
+		Console.WriteLine($"[checkout stdout] {checkoutStdout}");
+		Console.WriteLine($"[checkout stderr] {checkoutStderr}");
+
+		// Re-add the original logic to parse refName and newSha
 		string refName = string.Empty, newSha = string.Empty;
 
 		if (fullBuffer.Length >= 4)
@@ -290,9 +312,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			}
 		}
 
-		fullBuffer.Dispose();
-		buffer.Dispose();
-
+		// Continue with existing logic
 		if (!string.IsNullOrEmpty(refName) && !string.IsNullOrEmpty(newSha))
 		{
 			InMemoryGitRepoStore.Instance.SetRef(tenantId, newSha);
@@ -305,6 +325,40 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 			await File.WriteAllTextAsync(refPath, newSha + "\n");
 
 			Console.WriteLine($"[Git] Updated ref '{refName}' to {newSha}");
+		}
+
+		// Upload all files recursively to S3, preserving folder structure, excluding config.json
+		var files = Directory.GetFiles(checkoutDir, "*", SearchOption.AllDirectories);
+		foreach (var filePath in files)
+		{
+			var relativePath = Path.GetRelativePath(checkoutDir, filePath).Replace("\\", "/"); // Normalize path for S3
+
+			// Skip config.json as it's handled separately
+			if (relativePath.Equals("config.json", StringComparison.OrdinalIgnoreCase))
+				continue;
+
+			var fileContent = await File.ReadAllBytesAsync(filePath);
+
+			var putRequest = new PutObjectRequest
+			{
+				BucketName = mainBucketName,
+				Key = $"{tenantFolder}/{relativePath}",
+				InputStream = new MemoryStream(fileContent),
+				ContentType = "application/octet-stream"
+			};
+
+			try
+			{
+				await s3Client.PutObjectAsync(putRequest);
+				Console.WriteLine($"[S3] Uploaded '{relativePath}' for '{tenantId}'");
+			}
+			catch (AmazonS3Exception e)
+			{
+				Console.WriteLine($"[Error] Failed to upload '{relativePath}': {e.Message}");
+				ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+				await ctx.Response.WriteAsync($"Error uploading '{relativePath}'.");
+				return;
+			}
 		}
 
 		// ---------------------------------------------------------------------------
