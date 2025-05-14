@@ -7,12 +7,12 @@ using System.Threading.Tasks;
 var builder = WebApplication.CreateBuilder(args);
 
 // Configure logging filters
-builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);
-builder.Logging.AddFilter("Microsoft.Kestrel", LogLevel.Warning);
-builder.Logging.AddFilter("Grpc", LogLevel.Warning);
-builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
-builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
+//builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+//builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);
+//builder.Logging.AddFilter("Microsoft.Kestrel", LogLevel.Warning);
+//builder.Logging.AddFilter("Grpc", LogLevel.Warning);
+//builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+//builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
 
 var app = builder.Build();
 
