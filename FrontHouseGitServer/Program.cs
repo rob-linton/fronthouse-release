@@ -275,38 +275,6 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		Console.WriteLine($"[Push] Unpacked pack file for '{tenantId}'");
 
-		// Checkout the repository to a temporary directory
-		checkoutDir = Path.Combine(tempDir, $"{tenantId}-checkout");
-		Directory.CreateDirectory(checkoutDir);
-
-		// Ensure HEAD points to main
-		string headPath = Path.Combine(unpackDir, "HEAD");
-		if (!File.Exists(headPath) || (await File.ReadAllTextAsync(headPath)).Trim() != "ref: refs/heads/main")
-		{
-			await File.WriteAllTextAsync(headPath, "ref: refs/heads/main\n");
-		}
-
-		var checkoutProcess = new Process
-		{
-			StartInfo = new ProcessStartInfo
-			{
-				FileName = "git",
-				Arguments = $"--work-tree={checkoutDir} checkout -f main -- .",
-				WorkingDirectory = unpackDir,
-				RedirectStandardOutput = true,
-				RedirectStandardError = true,
-				UseShellExecute = false
-			}
-		};
-
-		checkoutProcess.Start();
-		string checkoutStdout = await checkoutProcess.StandardOutput.ReadToEndAsync();
-		string checkoutStderr = await checkoutProcess.StandardError.ReadToEndAsync();
-		checkoutProcess.WaitForExit();
-
-		Console.WriteLine($"[checkout stdout] {checkoutStdout}");
-		Console.WriteLine($"[checkout stderr] {checkoutStderr}");
-
 		// Re-add the original logic to parse refName and newSha
 		string refName = string.Empty, newSha = string.Empty;
 
@@ -344,6 +312,38 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 			Console.WriteLine($"[Git] Updated ref '{refName}' to {newSha}");
 		}
+
+		// Ensure HEAD points to main
+		string headPath = Path.Combine(unpackDir, "HEAD");
+		if (!File.Exists(headPath) || (await File.ReadAllTextAsync(headPath)).Trim() != "ref: refs/heads/main")
+		{
+			await File.WriteAllTextAsync(headPath, "ref: refs/heads/main\n");
+		}
+
+		// Checkout the repository to a temporary directory
+		checkoutDir = Path.Combine(tempDir, $"{tenantId}-checkout");
+		Directory.CreateDirectory(checkoutDir);
+
+		var checkoutProcess = new Process
+		{
+			StartInfo = new ProcessStartInfo
+			{
+				FileName = "git",
+				Arguments = $"--work-tree={checkoutDir} checkout -f main -- .",
+				WorkingDirectory = unpackDir,
+				RedirectStandardOutput = true,
+				RedirectStandardError = true,
+				UseShellExecute = false
+			}
+		};
+
+		checkoutProcess.Start();
+		string checkoutStdout = await checkoutProcess.StandardOutput.ReadToEndAsync();
+		string checkoutStderr = await checkoutProcess.StandardError.ReadToEndAsync();
+		checkoutProcess.WaitForExit();
+
+		Console.WriteLine($"[checkout stdout] {checkoutStdout}");
+		Console.WriteLine($"[checkout stderr] {checkoutStderr}");
 
 		// Upload all files recursively to S3, preserving folder structure, excluding config.json
 		var files = Directory.GetFiles(checkoutDir, "*", SearchOption.AllDirectories);
