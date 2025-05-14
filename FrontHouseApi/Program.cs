@@ -425,5 +425,83 @@ app.MapGet("/owasp-crs/{key}/files/{**filePath}", async (HttpContext context, st
 	}
 });
 
+app.MapGet("/whitelist/{key}", async (HttpContext context, string key) =>
+{
+	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("Invalid or missing API key.");
+		return;
+	}
+
+	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+	var objectKey = $"{key}/whitelist.txt";
+
+	try
+	{
+		var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
+		{
+			BucketName = bucketName,
+			Key = objectKey
+		});
+
+		using var reader = new StreamReader(response.ResponseStream);
+		var contents = await reader.ReadToEndAsync();
+
+		context.Response.ContentType = "text/plain";
+		await context.Response.WriteAsync(contents);
+	}
+	catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+	{
+		context.Response.ContentType = "text/plain";
+		await context.Response.WriteAsync("");
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error loading whitelist: {ex.Message}");
+	}
+});
+
+app.MapGet("/blacklist/{key}", async (HttpContext context, string key) =>
+{
+	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("Invalid or missing API key.");
+		return;
+	}
+
+	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+	var objectKey = $"{key}/blacklist.txt";
+
+	try
+	{
+		var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
+		{
+			BucketName = bucketName,
+			Key = objectKey
+		});
+
+		using var reader = new StreamReader(response.ResponseStream);
+		var contents = await reader.ReadToEndAsync();
+
+		context.Response.ContentType = "text/plain";
+		await context.Response.WriteAsync(contents);
+	}
+	catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+	{
+		context.Response.ContentType = "text/plain";
+		await context.Response.WriteAsync("");
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error loading blacklist: {ex.Message}");
+	}
+});
+
 app.Run();
 
