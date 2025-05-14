@@ -234,21 +234,45 @@ public class ProxyMiddleware
 		bool requestOK = true;
 		if (EnvHelper.GetBool("OWASP_CRS_ENABLED", false))
 		{
-			
-
 			var wafUrl = EnvHelper.Require("OWASP_CRS_URL");
 
-			var wafRequest = new HttpRequestMessage(HttpMethod.Post, wafUrl)
+			// Build wafRequest to mimic the incoming request
+			var wafUri = new UriBuilder(wafUrl)
 			{
-				Content = new StringContent(JsonSerializer.Serialize(new
-				{
-					ip = clientIp,
-					path = context.Request.Path,
-					method = context.Request.Method,
-					headers = context.Request.Headers.ToDictionary(h => h.Key, h => h.Value.ToString()),
-					body = await new StreamReader(bodyStream).ReadToEndAsync()
-				}), System.Text.Encoding.UTF8, "application/json")
+				Path = context.Request.Path,
+				Query = context.Request.QueryString.HasValue ? context.Request.QueryString.Value : string.Empty
+			}.Uri;
+			var wafRequest = new HttpRequestMessage
+			{
+				Method = new HttpMethod(context.Request.Method),
+				RequestUri = wafUri,
+				Content = new StreamContent(bodyStream)
 			};
+
+			// Copy content-type and other content headers
+			if (context.Request.ContentType != null)
+			{
+				wafRequest.Content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(context.Request.ContentType);
+			}
+
+			if (context.Request.ContentLength.HasValue)
+			{
+				wafRequest.Content.Headers.ContentLength = context.Request.ContentLength.Value;
+			}
+
+			foreach (var header in context.Request.Headers)
+			{
+				if (header.Key.StartsWith("Content-", StringComparison.OrdinalIgnoreCase) &&
+					header.Key != "Content-Length" &&
+					header.Key != "Content-Type")
+				{
+					wafRequest.Content.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+				}
+				else
+				{
+					wafRequest.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+				}
+			}
 
 			responseWafMessage = await httpClient.SendAsync(wafRequest);
 			if (responseWafMessage.StatusCode != HttpStatusCode.OK)

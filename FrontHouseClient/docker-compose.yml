@@ -35,8 +35,7 @@ services:
     restart: unless-stopped
     ports:
       - "8081:8081"
-    volumes:
-      - fronthouse_owasp:/app/owasp
+
 
 volumes:
   fronthouse_certs:
