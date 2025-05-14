@@ -191,7 +191,7 @@ app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext cont
 });
 
 
-// Admin Token Management (still uses Redis)
+// Admin Token Management 
 app.MapMethods("/admin/token/{key}", new[] { "GET", "POST", "DELETE" }, async (HttpContext context, string key) =>
 {
 	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
@@ -351,6 +351,78 @@ app.MapGet("/ping", async (HttpContext context) =>
 
 	context.Response.ContentType = "application/json";
 	await context.Response.WriteAsync(JsonConvert.SerializeObject(response));
+});
+
+app.MapGet("/owasp-crs/files", async (HttpContext context) =>
+{
+	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey))
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("API key required.");
+		return;
+	}
+
+	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+	var prefix = "owasp-crs/";
+
+	try
+	{
+		var listResponse = await s3.ListObjectsV2Async(new Amazon.S3.Model.ListObjectsV2Request
+		{
+			BucketName = bucketName,
+			Prefix = prefix
+		});
+
+		var files = listResponse.S3Objects
+			.Where(o => !o.Key.EndsWith("/"))
+			.Select(o => o.Key.Substring(prefix.Length))
+			.ToList();
+
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(JsonConvert.SerializeObject(files));
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error listing files: {ex.Message}");
+	}
+});
+
+app.MapGet("/owasp-crs/files/{**filePath}", async (HttpContext context, string filePath) =>
+{
+	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey))
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("API key required.");
+		return;
+	}
+
+	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+	var objectKey = $"owasp-crs/{filePath}";
+
+	try
+	{
+		var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
+		{
+			BucketName = bucketName,
+			Key = objectKey
+		});
+
+		context.Response.ContentType = "application/octet-stream";
+		await response.ResponseStream.CopyToAsync(context.Response.Body);
+	}
+	catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+	{
+		context.Response.StatusCode = 404;
+		await context.Response.WriteAsync("File not found.");
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error downloading file: {ex.Message}");
+	}
 });
 
 app.Run();
