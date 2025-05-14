@@ -210,5 +210,19 @@ namespace FrontHouseGitServer2
 			}
 			return token.ToString();
 		}
+
+		public static void ClearReadOnlyAttributes(string directoryPath)
+		{
+			foreach (var file in Directory.GetFiles(directoryPath, "*", SearchOption.AllDirectories))
+			{
+				File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly);
+			}
+
+			foreach (var dir in Directory.GetDirectories(directoryPath, "*", SearchOption.AllDirectories))
+			{
+				File.SetAttributes(dir, File.GetAttributes(dir) & ~FileAttributes.ReadOnly);
+			}
+		}
+
 	}
 }

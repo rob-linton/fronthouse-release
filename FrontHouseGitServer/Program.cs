@@ -78,6 +78,16 @@ app.MapGet("/{repo}/info/refs", async (HttpContext ctx, string repo) =>
 
 app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenantId) =>
 {
+#if DEBUG
+	// get the system temp dir
+	var tempDir = "C:\\tmp";
+#else
+	// get the system temp dir
+	var tempDir = Path.GetTempPath();
+#endif
+
+
+	Console.WriteLine($"[TempDir] {tempDir}");
 
 	string[] bits = tenantId.Split(':');
 	tenantId = bits[0];
@@ -94,6 +104,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 	var tenantFolder = tenantId.ToLower();
 	string tempPath = string.Empty;
 	string unpackDir = string.Empty;
+	string checkoutDir = string.Empty;
 	try
 	{
 		// Check if the main bucket exists
@@ -187,8 +198,8 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		}
 
 		// Proceed with the existing logic
-		tempPath = Path.Combine("/tmp", $"{tenantId}-push.pack");
-		Directory.CreateDirectory("/tmp");
+		tempPath = Path.Combine(tempDir, $"{tenantId}-push.pack");
+		Directory.CreateDirectory(tempDir);
 		using var fs = new FileStream(tempPath, FileMode.Create);
 
 		var buffer = new MemoryStream();
@@ -210,7 +221,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		Console.WriteLine($"[Push] Received pack from '{tenantId}' at '{tempPath}'");
 
 		// Unpack and inspect the contents
-		unpackDir = Path.Combine("/tmp", $"{tenantId}-repo");
+		unpackDir = Path.Combine(tempDir, $"{tenantId}-repo");
 		Directory.CreateDirectory(unpackDir);
 
 		// Initialize a bare repository
@@ -265,8 +276,15 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		Console.WriteLine($"[Push] Unpacked pack file for '{tenantId}'");
 
 		// Checkout the repository to a temporary directory
-		var checkoutDir = Path.Combine("/tmp", $"{tenantId}-checkout");
+		checkoutDir = Path.Combine(tempDir, $"{tenantId}-checkout");
 		Directory.CreateDirectory(checkoutDir);
+
+		// Ensure HEAD points to main
+		string headPath = Path.Combine(unpackDir, "HEAD");
+		if (!File.Exists(headPath) || (await File.ReadAllTextAsync(headPath)).Trim() != "ref: refs/heads/main")
+		{
+			await File.WriteAllTextAsync(headPath, "ref: refs/heads/main\n");
+		}
 
 		var checkoutProcess = new Process
 		{
@@ -461,7 +479,15 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		// and its contents
 		try
 		{
-			Directory.Delete(unpackDir, true);
+			//Helper.ClearReadOnlyAttributes(unpackDir);
+			//Directory.Delete(unpackDir, true);
+		}
+		catch { }
+
+		// unpackDir
+		try
+		{
+			//Directory.Delete(checkoutDir, true);
 		}
 		catch { }
 	}

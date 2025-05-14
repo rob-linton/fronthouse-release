@@ -172,7 +172,7 @@ public class ProxyConfig : INotifyPropertyChanged
 			{
 				try
 				{
-					var newConfig = await ConfigLoader.LoadConfigAsync(key, logger);
+				var newConfig = await ConfigLoader.LoadConfigAsync(key, logger);
 
 					// Explicitly use System.Text.Json.JsonSerializer
 					var newConfigJson = System.Text.Json.JsonSerializer.Serialize(newConfig, ConfigLoader.JsonOptions);
