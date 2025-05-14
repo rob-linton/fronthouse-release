@@ -5,6 +5,7 @@ using FrontHouse.Common;
 using System.Security.Cryptography.X509Certificates;
 using FrontHouseClient.Models.Config;
 using System.ComponentModel;
+using System.Text.Json;
 
 public class ProxyConfig : INotifyPropertyChanged
 {
@@ -163,14 +164,32 @@ public class ProxyConfig : INotifyPropertyChanged
 
 		Task.Run(async () =>
 		{
+			string? previousConfigJson = null;
+
 			while (!token.IsCancellationRequested)
 			{
 				try
 				{
-					var newConfig = await LoadAsync(key, logger);
-					Current = newConfig;
-					logger?.LogInformation("Configuration updated from API.");
-					Console.WriteLine("Configuration updated from API.");
+					var newConfig = await ConfigLoader.LoadConfigAsync(key, logger);
+
+					// Explicitly use System.Text.Json.JsonSerializer
+					var newConfigJson = System.Text.Json.JsonSerializer.Serialize(newConfig, ConfigLoader.JsonOptions);
+
+					if (previousConfigJson != newConfigJson)
+					{
+						Current = newConfig;
+						previousConfigJson = newConfigJson;
+
+						logger?.LogInformation("Configuration updated from API.");
+						Console.WriteLine("Configuration updated from API.");
+
+						// Download OWASP CRS files when config.json changes
+						await ConfigLoader.DownloadOwaspCrsFilesAsync(key, "/app/owasp-crs", logger);
+					}
+					else
+					{
+						logger?.LogInformation("Configuration unchanged, skipping OWASP CRS download.");
+					}
 				}
 				catch (Exception ex)
 				{

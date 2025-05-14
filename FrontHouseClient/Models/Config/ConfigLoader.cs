@@ -38,11 +38,11 @@ public class ConfigurationException : Exception
 
 public static class ConfigLoader
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    public static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
     {
         PropertyNameCaseInsensitive = true,
-        AllowTrailingCommas = true,
-        ReadCommentHandling = JsonCommentHandling.Skip
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true
     };
 
     public static async Task<ProxyConfig> LoadConfigAsync(
@@ -57,13 +57,14 @@ public static class ConfigLoader
             // Get API Key and Token from environment variables
             var apiKey = EnvHelper.Require("KEY");
             var apiToken = EnvHelper.Require("TOKEN");
+            var apiBaseUrl = EnvHelper.Get("API_BASE_URL", "https://api.example.invalid");
 
             // Set headers
             client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
             client.DefaultRequestHeaders.Add("X-API-Token", apiToken);
 
             // Fetch configuration from API
-            var response = await client.GetAsync($"https://api.example.invalid/config/{configKey}");
+            var response = await client.GetAsync($"{apiBaseUrl}/config/{configKey}");
             response.EnsureSuccessStatusCode();
 
             // Read and deserialize the response
@@ -131,5 +132,64 @@ public static class ConfigLoader
         ILogger? logger = null)
     {
         return ValidateConfigAsync(configPath, logger).GetAwaiter().GetResult();
+    }
+
+    public static async Task DownloadOwaspCrsFilesAsync(
+        string configKey,
+        string localFolderPath,
+        ILogger? logger = null)
+    {
+        try
+        {
+            using var client = new HttpClient();
+
+            var apiKey = EnvHelper.Require("KEY");
+            var apiToken = EnvHelper.Require("TOKEN");
+            var apiBaseUrl = EnvHelper.Get("API_BASE_URL", "https://api.example.invalid");
+
+            client.DefaultRequestHeaders.Add("X-API-Key", apiKey);
+            client.DefaultRequestHeaders.Add("X-API-Token", apiToken);
+
+            var filesResponse = await client.GetAsync($"{apiBaseUrl}/owasp-crs/{configKey}/files");
+            filesResponse.EnsureSuccessStatusCode();
+
+            var filesJson = await filesResponse.Content.ReadAsStringAsync();
+            var files = JsonSerializer.Deserialize<List<string>>(filesJson, JsonOptions);
+
+            if (files == null)
+            {
+                throw new ConfigurationException("Failed to deserialize OWASP CRS file list from API", new[] { new ValidationFailure("Files", "Deserialization returned null") });
+            }
+
+            foreach (var file in files)
+            {
+                var encodedFilePath = string.Join("/",
+                    file.Split('/').Select(Uri.EscapeDataString));
+
+                var fileUrl = $"{apiBaseUrl}/owasp-crs/{configKey}/files/{encodedFilePath}";
+                var localFilePath = Path.Combine(localFolderPath, file);
+
+                Directory.CreateDirectory(Path.GetDirectoryName(localFilePath)!);
+
+                var fileResponse = await client.GetAsync(fileUrl);
+                fileResponse.EnsureSuccessStatusCode();
+
+                await using var fileStream = File.Create(localFilePath);
+                await fileResponse.Content.CopyToAsync(fileStream);
+
+                logger?.LogInformation($"Downloaded OWASP CRS file: {file}");
+            }
+
+            logger?.LogInformation("All OWASP CRS files downloaded successfully.");
+        }
+        catch (ConfigurationException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            var error = new ValidationFailure("OWASP CRS Files", $"Unexpected error: {ex.Message}");
+            throw new ConfigurationException("Failed to download OWASP CRS files", new[] { error });
+        }
     }
 } 

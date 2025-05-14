@@ -453,7 +453,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		// delete the pack file
 		try
 		{
-			//File.Delete(tempPath);
+			File.Delete(tempPath);
 		}
 		catch { }
 
@@ -461,7 +461,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		// and its contents
 		try
 		{
-			//Directory.Delete(unpackDir, true);
+			Directory.Delete(unpackDir, true);
 		}
 		catch { }
 	}
