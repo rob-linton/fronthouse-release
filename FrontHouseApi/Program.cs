@@ -353,18 +353,18 @@ app.MapGet("/ping", async (HttpContext context) =>
 	await context.Response.WriteAsync(JsonConvert.SerializeObject(response));
 });
 
-app.MapGet("/owasp-crs/files", async (HttpContext context) =>
+app.MapGet("/owasp-crs/{key}/files", async (HttpContext context, string key) =>
 {
-	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey))
+	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
 	{
 		context.Response.StatusCode = 403;
-		await context.Response.WriteAsync("API key required.");
+		await context.Response.WriteAsync("Invalid or missing API key.");
 		return;
 	}
 
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
 	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
-	var prefix = "owasp-crs/";
+	var prefix = $"{key}/owasp-crs/";
 
 	try
 	{
@@ -389,18 +389,18 @@ app.MapGet("/owasp-crs/files", async (HttpContext context) =>
 	}
 });
 
-app.MapGet("/owasp-crs/files/{**filePath}", async (HttpContext context, string filePath) =>
+app.MapGet("/owasp-crs/{key}/files/{**filePath}", async (HttpContext context, string key, string filePath) =>
 {
-	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey))
+	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
 	{
 		context.Response.StatusCode = 403;
-		await context.Response.WriteAsync("API key required.");
+		await context.Response.WriteAsync("Invalid or missing API key.");
 		return;
 	}
 
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
 	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
-	var objectKey = $"owasp-crs/{filePath}";
+	var objectKey = $"{key}/owasp-crs/{filePath}";
 
 	try
 	{
