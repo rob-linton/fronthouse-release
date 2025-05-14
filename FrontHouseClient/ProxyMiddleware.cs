@@ -273,17 +273,24 @@ public class ProxyMiddleware
 					wafRequest.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
 				}
 			}
-
-			responseWafMessage = await httpClient.SendAsync(wafRequest);
-			if (responseWafMessage.StatusCode != HttpStatusCode.OK)
+			try
 			{
-				//context.Response.StatusCode = (int)responseWafMessage.StatusCode;
-				//await context.Response.WriteAsync($"WAF error: {await responseWafMessage.Content.ReadAsStringAsync()}");
-				//return;
-
-				// set the response to 400
-				responseMessage = responseWafMessage;
+				responseWafMessage = await httpClient.SendAsync(wafRequest);
+				if (responseWafMessage.StatusCode != HttpStatusCode.OK)
+				{
+					responseMessage = responseWafMessage;
+					requestOK = false;
+				}
+			}
+			catch 
+			{ 
+				// Log the error
+				Console.WriteLine($"*** => ⚠️ [WAF] Error sending request to WAF: {lastEx?.Message}");
 				requestOK = false;
+			}
+			finally
+			{
+				bodyStream.Position = 0;  // Reset position for the actual request
 			}
 		}
 
