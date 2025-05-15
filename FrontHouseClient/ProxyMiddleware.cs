@@ -318,7 +318,8 @@ public class ProxyMiddleware
 				// Log the error
 				Console.WriteLine($"*** => ⚠️ [WAF] Error sending request to WAF: {lastEx?.Message}");
 				
-				//requestOK = true;
+				// fail open
+				requestOK = true;
 			}
 			finally
 			{
