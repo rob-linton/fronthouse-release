@@ -13,6 +13,14 @@ else
     echo "Certs volume already populated."
 fi
 
+# === Start periodic permission fix ===
+(
+  while true; do
+    chmod -R 777 ./owasp
+    sleep 30
+  done
+) &
+
 # Start Redis
 redis-server /etc/redis/redis.conf &
 

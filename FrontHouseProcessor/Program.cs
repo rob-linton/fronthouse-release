@@ -147,201 +147,239 @@ namespace KinesisRedisLookupApp
 
 		static async Task Main(string[] args)
 		{
-			Env.Load();
-
-			string timeoutEnv = Environment.GetEnvironmentVariable("SHARD_TIMEOUT_SECONDS");
-			if (int.TryParse(timeoutEnv, out int parsedTimeout))
+			try
 			{
-				ShardTimeoutSeconds = parsedTimeout;
-			}
+				Env.Load();
 
-			string redistributionEnv = Environment.GetEnvironmentVariable("REDISTRIBUTION_INTERVAL_SECONDS");
-			if (int.TryParse(redistributionEnv, out int parsedRedistrib))
-			{
-				REDISTRIBUTION_INTERVAL_SECONDS = parsedRedistrib;
-			}
-
-			string statusIntervalEnv = Environment.GetEnvironmentVariable("STATUS_LOG_INTERVAL_SECONDS");
-			if (int.TryParse(statusIntervalEnv, out int parsedStatus))
-			{
-				STATUS_LOG_INTERVAL_SECONDS = parsedStatus;
-			}
-
-			string redisConnection = Environment.GetEnvironmentVariable("REDIS_CONNECTION")
-				?? throw new InvalidOperationException("REDIS_CONNECTION not set");
-			Console.WriteLine($"Using Redis connection: {redisConnection}");
-
-			string kinesisStream = Environment.GetEnvironmentVariable("KINESIS_STREAM")
-				?? throw new InvalidOperationException("KINESIS_STREAM not set");
-			Console.WriteLine($"Using Kinesis stream: {kinesisStream}");
-
-			string awsRegion = Environment.GetEnvironmentVariable("AWS_REGION") ?? "us-east-1";
-			Console.WriteLine($"Using AWS region: {awsRegion}");
-
-			string lookupTablesConfig = Environment.GetEnvironmentVariable("LOOKUP_TABLES") ?? "url:lookupUrls,source_ip:lookupIps";
-			Console.WriteLine($"Lookup tables: {lookupTablesConfig}");
-
-			string maxShardsStr = Environment.GetEnvironmentVariable("MAX_SHARDS");
-
-			int maxShards = int.TryParse(maxShardsStr, out var parsed) ? parsed : int.MaxValue;
-
-			var lookupConfigs = new List<LookupTableConfig>();
-			foreach (var pair in lookupTablesConfig.Split(',', StringSplitOptions.RemoveEmptyEntries))
-			{
-				var keyValue = pair.Split(':');
-				if (keyValue.Length == 2)
+				string timeoutEnv = Environment.GetEnvironmentVariable("SHARD_TIMEOUT_SECONDS");
+				if (int.TryParse(timeoutEnv, out int parsedTimeout))
 				{
-					lookupConfigs.Add(new LookupTableConfig
-					{
-						JsonKey = keyValue[0].Trim(),
-						RedisKey = keyValue[1].Trim()
-					});
+					ShardTimeoutSeconds = parsedTimeout;
 				}
-			}
 
-			string awsAccessKey = Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID")
-				?? throw new InvalidOperationException("AWS_ACCESS_KEY_ID not set");
-			string awsSecretKey = Environment.GetEnvironmentVariable("AWS_SECRET_ACCESS_KEY")
-				?? throw new InvalidOperationException("AWS_SECRET_ACCESS_KEY not set");
-
-			string instanceId = Guid.NewGuid().ToString();
-
-			var redis = RedisConnectionFactory.GetConnection(redisConnection);
-			var redisDb = redis.GetDatabase();
-
-
-			await LoadAllLookupTablesAsync(redisDb, lookupConfigs);
-			Console.WriteLine("Lookup tables loaded.");
-			SubscribeForUpdates(redis, lookupConfigs);
-
-			var kinesisClient = new AmazonKinesisClient(new BasicAWSCredentials(awsAccessKey, awsSecretKey), new AmazonKinesisConfig
-			{
-				RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(awsRegion)
-			});
-
-			var describeResponse = await kinesisClient.DescribeStreamAsync(new DescribeStreamRequest { StreamName = kinesisStream });
-			var shardTasks = new List<Task>();
-			int shardsClaimed = 0;
-
-			foreach (var shard in describeResponse.StreamDescription.Shards)
-			{
-				if (shardsClaimed >= maxShards) break;
-
-				string processingKey = $"processingShard:{shard.ShardId}";
-				bool claimed = await redisDb.StringSetAsync(processingKey, instanceId, TimeSpan.FromMinutes(1), When.NotExists);
-				if (!claimed) continue;
-
-				await redisDb.SortedSetAddAsync(ACTIVE_SHARDS_KEY, $"{instanceId}:{shard.ShardId}", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-
-				var iteratorResponse = await kinesisClient.GetShardIteratorAsync(new GetShardIteratorRequest
+				string redistributionEnv = Environment.GetEnvironmentVariable("REDISTRIBUTION_INTERVAL_SECONDS");
+				if (int.TryParse(redistributionEnv, out int parsedRedistrib))
 				{
-					StreamName = kinesisStream,
-					ShardId = shard.ShardId,
-					ShardIteratorType = ShardIteratorType.LATEST
+					REDISTRIBUTION_INTERVAL_SECONDS = parsedRedistrib;
+				}
+
+				string statusIntervalEnv = Environment.GetEnvironmentVariable("STATUS_LOG_INTERVAL_SECONDS");
+				if (int.TryParse(statusIntervalEnv, out int parsedStatus))
+				{
+					STATUS_LOG_INTERVAL_SECONDS = parsedStatus;
+				}
+
+				string redisConnection = Environment.GetEnvironmentVariable("REDIS_CONNECTION")
+					?? throw new InvalidOperationException("REDIS_CONNECTION not set");
+				Console.WriteLine($"Using Redis connection: {redisConnection}");
+
+				string kinesisStream = Environment.GetEnvironmentVariable("KINESIS_STREAM")
+					?? throw new InvalidOperationException("KINESIS_STREAM not set");
+				Console.WriteLine($"Using Kinesis stream: {kinesisStream}");
+
+				string awsRegion = Environment.GetEnvironmentVariable("AWS_REGION") ?? "us-east-1";
+				Console.WriteLine($"Using AWS region: {awsRegion}");
+
+				string lookupTablesConfig = Environment.GetEnvironmentVariable("LOOKUP_TABLES") ?? "url:lookupUrls,source_ip:lookupIps";
+				Console.WriteLine($"Lookup tables: {lookupTablesConfig}");
+
+				string maxShardsStr = Environment.GetEnvironmentVariable("MAX_SHARDS");
+
+				int maxShards = int.TryParse(maxShardsStr, out var parsed) ? parsed : int.MaxValue;
+
+				var lookupConfigs = new List<LookupTableConfig>();
+				foreach (var pair in lookupTablesConfig.Split(',', StringSplitOptions.RemoveEmptyEntries))
+				{
+					var keyValue = pair.Split(':');
+					if (keyValue.Length == 2)
+					{
+						lookupConfigs.Add(new LookupTableConfig
+						{
+							JsonKey = keyValue[0].Trim(),
+							RedisKey = keyValue[1].Trim()
+						});
+					}
+				}
+
+				string awsAccessKey = Environment.GetEnvironmentVariable("AWS_ACCESS_KEY_ID")
+					?? throw new InvalidOperationException("AWS_ACCESS_KEY_ID not set");
+				string awsSecretKey = Environment.GetEnvironmentVariable("AWS_SECRET_ACCESS_KEY")
+					?? throw new InvalidOperationException("AWS_SECRET_ACCESS_KEY not set");
+
+				string instanceId = Guid.NewGuid().ToString();
+
+				var redis = RedisConnectionFactory.GetConnection(redisConnection);
+				var redisDb = redis.GetDatabase();
+
+				await LoadAllLookupTablesAsync(redisDb, lookupConfigs);
+				Console.WriteLine("Lookup tables loaded.");
+				SubscribeForUpdates(redis, lookupConfigs);
+
+				var kinesisClient = new AmazonKinesisClient(new BasicAWSCredentials(awsAccessKey, awsSecretKey), new AmazonKinesisConfig
+				{
+					RegionEndpoint = Amazon.RegionEndpoint.GetBySystemName(awsRegion)
 				});
 
-				string shardIterator = iteratorResponse.ShardIterator;
+				var describeResponse = await kinesisClient.DescribeStreamAsync(new DescribeStreamRequest { StreamName = kinesisStream });
+				var shardTasks = new List<Task>();
+				int shardsClaimed = 0;
 
-				shardTasks.Add(ProcessShardAsync(
-					shard.ShardId,
-					shardIterator,
-					lookupConfigs,
-					redisDb,
-					kinesisClient,
-					instanceId));
-
-				shardsClaimed++;
-			}
-
-			// Dynamic redistribution
-			_ = Task.Run(async () =>
-			{
-				while (true)
+				foreach (var shard in describeResponse.StreamDescription.Shards)
 				{
-					try
+					if (shardsClaimed >= maxShards) break;
+
+					string processingKey = $"processingShard:{shard.ShardId}";
+					bool claimed = await redisDb.StringSetAsync(processingKey, instanceId, TimeSpan.FromMinutes(1), When.NotExists);
+					if (!claimed) continue;
+
+					await redisDb.SortedSetAddAsync(ACTIVE_SHARDS_KEY, $"{instanceId}:{shard.ShardId}", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+					var iteratorResponse = await kinesisClient.GetShardIteratorAsync(new GetShardIteratorRequest
 					{
-						// Cleanup expired shard entries (older than 60s)
-						var cutoff = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - ShardTimeoutSeconds;
-						await redisDb.SortedSetRemoveRangeByScoreAsync(ACTIVE_SHARDS_KEY, double.NegativeInfinity, cutoff);
+						StreamName = kinesisStream,
+						ShardId = shard.ShardId,
+						ShardIteratorType = ShardIteratorType.LATEST
+					});
 
-						var response = await kinesisClient.DescribeStreamAsync(new DescribeStreamRequest { StreamName = kinesisStream });
-						foreach (var shard in response.StreamDescription.Shards)
+					string shardIterator = iteratorResponse.ShardIterator;
+
+					// Wrap each shard task in a try/catch to prevent unhandled exceptions from killing the process
+					shardTasks.Add(Task.Run(async () =>
+					{
+						try
 						{
-							string key = $"processingShard:{shard.ShardId}";
-							bool exists = await redisDb.KeyExistsAsync(key);
-							if (!exists)
+							await ProcessShardAsync(
+								shard.ShardId,
+								shardIterator,
+								lookupConfigs,
+								redisDb,
+								kinesisClient,
+								instanceId);
+						}
+						catch (Exception ex)
+						{
+							Console.WriteLine($"[Shard Task Fatal Error] {ex}");
+						}
+					}));
+
+					shardsClaimed++;
+				}
+
+				// Dynamic redistribution
+				_ = Task.Run(async () =>
+				{
+					while (true)
+					{
+						try
+						{
+							// Cleanup expired shard entries (older than 60s)
+							var cutoff = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - ShardTimeoutSeconds;
+							await redisDb.SortedSetRemoveRangeByScoreAsync(ACTIVE_SHARDS_KEY, double.NegativeInfinity, cutoff);
+
+							var response = await kinesisClient.DescribeStreamAsync(new DescribeStreamRequest { StreamName = kinesisStream });
+							foreach (var shard in response.StreamDescription.Shards)
 							{
-								bool claimed = await redisDb.StringSetAsync(key, instanceId, TimeSpan.FromMinutes(1), When.NotExists);
-								if (claimed)
+								string key = $"processingShard:{shard.ShardId}";
+								bool exists = await redisDb.KeyExistsAsync(key);
+								if (!exists)
 								{
-									await redisDb.SortedSetAddAsync(ACTIVE_SHARDS_KEY, $"{instanceId}:{shard.ShardId}", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-
-									var iteratorResponse = await kinesisClient.GetShardIteratorAsync(new GetShardIteratorRequest
+									bool claimed = await redisDb.StringSetAsync(key, instanceId, TimeSpan.FromMinutes(1), When.NotExists);
+									if (claimed)
 									{
-										StreamName = kinesisStream,
-										ShardId = shard.ShardId,
-										ShardIteratorType = ShardIteratorType.LATEST
-									});
-									string shardIterator = iteratorResponse.ShardIterator;
+										await redisDb.SortedSetAddAsync(ACTIVE_SHARDS_KEY, $"{instanceId}:{shard.ShardId}", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
-									Console.WriteLine($"[Dynamic] Claimed shard {shard.ShardId}");
-									_ = ProcessShardAsync(shard.ShardId, shardIterator, lookupConfigs, redisDb, kinesisClient, instanceId);
+										var iteratorResponse = await kinesisClient.GetShardIteratorAsync(new GetShardIteratorRequest
+										{
+											StreamName = kinesisStream,
+											ShardId = shard.ShardId,
+											ShardIteratorType = ShardIteratorType.LATEST
+										});
+										string shardIterator = iteratorResponse.ShardIterator;
+
+										Console.WriteLine($"[Dynamic] Claimed shard {shard.ShardId}");
+										_ = Task.Run(async () =>
+										{
+											try
+											{
+												await ProcessShardAsync(shard.ShardId, shardIterator, lookupConfigs, redisDb, kinesisClient, instanceId);
+											}
+											catch (Exception ex)
+											{
+												Console.WriteLine($"[Dynamic Shard Task Fatal Error] {ex}");
+											}
+										});
+									}
 								}
 							}
 						}
+						catch (Exception ex)
+						{
+							Console.WriteLine($"[Redistribution] Error: {ex.Message}");
+						}
+
+						await Task.Delay(TimeSpan.FromSeconds(REDISTRIBUTION_INTERVAL_SECONDS));
 					}
-					catch (Exception ex)
+				});
+
+				// Health/status logging
+				_ = Task.Run(async () =>
+				{
+					while (true)
 					{
-						Console.WriteLine($"[Redistribution] Error: {ex.Message}");
+						try
+						{
+							var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+							var allActive = await redisDb.SortedSetRangeByScoreAsync(ACTIVE_SHARDS_KEY, now - ShardTimeoutSeconds, now);
+							var localShards = new List<string>();
+
+							foreach (var entry in allActive)
+							{
+								if (entry.ToString().StartsWith($"{instanceId}:"))
+								{
+									localShards.Add(entry);
+								}
+							}
+
+							Console.WriteLine("------ INSTANCE STATUS ------");
+							Console.WriteLine($"This instance: {localShards.Count} shard(s)");
+							foreach (var shard in localShards)
+								Console.WriteLine($" - {shard}");
+							Console.WriteLine($"Total active shards: {allActive.Length}");
+							Console.WriteLine("------------------------------");
+						}
+						catch (Exception ex)
+						{
+							Console.WriteLine($"[Status Logger] Error: {ex.Message}");
+						}
+
+						await Task.Delay(TimeSpan.FromSeconds(STATUS_LOG_INTERVAL_SECONDS));
 					}
+				});
 
-					await Task.Delay(TimeSpan.FromSeconds(REDISTRIBUTION_INTERVAL_SECONDS));
-				}
-			});
-
-			// Health/status logging
-			_ = Task.Run(async () =>
-			{
-				while (true)
+				if (shardTasks.Count > 0)
 				{
 					try
 					{
-						var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-						var allActive = await redisDb.SortedSetRangeByScoreAsync(ACTIVE_SHARDS_KEY, now - ShardTimeoutSeconds, now);
-						var localShards = new List<string>();
-
-						foreach (var entry in allActive)
-						{
-							if (entry.ToString().StartsWith($"{instanceId}:"))
-							{
-								localShards.Add(entry);
-							}
-						}
-
-						Console.WriteLine("------ INSTANCE STATUS ------");
-						Console.WriteLine($"This instance: {localShards.Count} shard(s)");
-						foreach (var shard in localShards)
-							Console.WriteLine($" - {shard}");
-						Console.WriteLine($"Total active shards: {allActive.Length}");
-						Console.WriteLine("------------------------------");
+						await Task.WhenAll(shardTasks);
 					}
 					catch (Exception ex)
 					{
-						Console.WriteLine($"[Status Logger] Error: {ex.Message}");
+						Console.WriteLine($"[Main] Shard tasks exited with error: {ex}");
+						// Wait indefinitely so process does not exit
+						await Task.Delay(-1);
 					}
-
-					await Task.Delay(TimeSpan.FromSeconds(STATUS_LOG_INTERVAL_SECONDS));
 				}
-			});
-
-			if (shardTasks.Count > 0)
-			{
-				await Task.WhenAll(shardTasks);
+				else
+				{
+					Console.WriteLine("No shards available to claim. Waiting for redistribution thread to assign shards...");
+					await Task.Delay(-1); // Keep process alive indefinitely
+				}
 			}
-			else
+			catch (Exception ex)
 			{
-				Console.WriteLine("No shards available to claim. Waiting for redistribution thread to assign shards...");
-				await Task.Delay(-1); // Keep process alive indefinitely
+				Console.WriteLine($"[Fatal Error] {ex}");
+				// Wait indefinitely so process does not exit
+				await Task.Delay(-1);
 			}
 		}
 	}

@@ -1,0 +1,18 @@
+version: "3.8"
+
+services:
+  fronthouse-processor:
+    image: registry.invalid/example/fronthouse-processor
+    container_name: fronthouse-processor
+    env_file:
+      - .env
+    restart: unless-stopped
+
+  fronthouse-api:
+    image: registry.invalid/example/fronthouse-api
+    container_name: fronthouse-api
+    ports:
+      - "5000:5000"
+    env_file:
+      - .env
+    restart: unless-stopped
