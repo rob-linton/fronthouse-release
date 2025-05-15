@@ -28,105 +28,117 @@ public static class RateLimiter
 		if (!IsEnabled) return (false, null);
 		var isTrainingMode = BlacklistService.IsTrainingMode();
 
-		var db = ProxyConfig.RedisConnection!.GetDatabase();
-		var now = DateTimeOffset.UtcNow;
-		var minuteWindow = now.ToString("yyyyMMddHHmm");
-		var nextMinute = now.AddMinutes(1).ToString("HH:mm:ss");
-
-		// Track training mode violations in a separate set
-		var trainingViolationsKey = $"{Prefix}training:ratelimit:violations";
-		
-		// 🌐 Global rate limit per IP
-		var globalKey = $"{GetKeyPrefix()}ratelimit:{ip}:{minuteWindow}";
-		var globalCount = await db.StringIncrementAsync(globalKey);
-		await db.KeyExpireAsync(globalKey, TimeSpan.FromMinutes(2));
-
-		if (globalCount > GlobalLimit)
+		try
 		{
-			var info = new RateLimitExceededInfo
-			{
-				Type = "Global IP",
-				Limit = GlobalLimit.ToString(),
-				Current = globalCount.ToString(),
-				ResetAt = nextMinute,
-				Message = $"Global rate limit exceeded: {globalCount}/{GlobalLimit} requests. Resets at {nextMinute}"
-			};
+			var db = ProxyConfig.RedisConnection?.GetDatabase();
+			if (db == null)
+				throw new Exception("Redis is not initialized.");
 
-			if (isTrainingMode)
-			{
-				var violation = $"{now:yyyy-MM-dd HH:mm}|global|{ip}|{globalCount}/{GlobalLimit}";
-				await db.SetAddAsync(trainingViolationsKey, violation);
-				Console.WriteLine($"🔍 [Training] {ip} would have exceeded global limit ({globalCount}/{GlobalLimit})");
-				return (false, info);
-			}
+			var now = DateTimeOffset.UtcNow;
+			var minuteWindow = now.ToString("yyyyMMddHHmm");
+			var nextMinute = now.AddMinutes(1).ToString("HH:mm:ss");
 
-			Console.WriteLine($"*** => [RateLimit] {ip} exceeded global limit ({globalCount}/{GlobalLimit})");
-			return (true, info);
-		}
+			// Track training mode violations in a separate set
+			var trainingViolationsKey = $"{Prefix}training:ratelimit:violations";
+			
+			// 🌐 Global rate limit per IP
+			var globalKey = $"{GetKeyPrefix()}ratelimit:{ip}:{minuteWindow}";
+			var globalCount = await db.StringIncrementAsync(globalKey);
+			await db.KeyExpireAsync(globalKey, TimeSpan.FromMinutes(2));
 
-		// �� Per-IP independent limit
-		var ipKey = $"{GetKeyPrefix()}ratelimit:ip:{ip}:{minuteWindow}";
-		var ipCount = await db.StringIncrementAsync(ipKey);
-		await db.KeyExpireAsync(ipKey, TimeSpan.FromMinutes(2));
-
-		if (ipCount > PerIpLimit)
-		{
-			var info = new RateLimitExceededInfo
-			{
-				Type = "IP Specific",
-				Limit = PerIpLimit.ToString(),
-				Current = ipCount.ToString(),
-				ResetAt = nextMinute,
-				Message = $"IP-specific rate limit exceeded: {ipCount}/{PerIpLimit} requests. Resets at {nextMinute}"
-			};
-
-			if (isTrainingMode)
-			{
-				var violation = $"{now:yyyy-MM-dd HH:mm}|ip|{ip}|{ipCount}/{PerIpLimit}";
-				await db.SetAddAsync(trainingViolationsKey, violation);
-				Console.WriteLine($"🔍 [Training] {ip} would have exceeded per-IP limit ({ipCount}/{PerIpLimit})");
-				return (false, info);
-			}
-
-			Console.WriteLine($"*** => [RateLimit] {ip} exceeded per-IP limit ({ipCount}/{PerIpLimit})");
-			return (true, info);
-		}
-
-		// 🔁 Global per-route rate limiting (across all IPs)
-		var routeLimit = ProxyConfig.Current?.Routes
-			.FirstOrDefault(r => r.CompiledRegex.IsMatch(path))
-			?.RateLimitPerMinute;
-
-		if (routeLimit.HasValue)
-		{
-			var routeKey = $"{GetKeyPrefix()}ratelimit:{path}:{minuteWindow}";
-			var routeCount = await db.StringIncrementAsync(routeKey);
-			await db.KeyExpireAsync(routeKey, TimeSpan.FromMinutes(2));
-
-			if (routeCount > routeLimit.Value)
+			if (globalCount > GlobalLimit)
 			{
 				var info = new RateLimitExceededInfo
 				{
-					Type = "Route Specific",
-					Limit = routeLimit.Value.ToString(),
-					Current = routeCount.ToString(),
+					Type = "Global IP",
+					Limit = GlobalLimit.ToString(),
+					Current = globalCount.ToString(),
 					ResetAt = nextMinute,
-					Message = $"Route-specific rate limit exceeded: {routeCount}/{routeLimit} requests for path '{path}'. Resets at {nextMinute}"
+					Message = $"Global rate limit exceeded: {globalCount}/{GlobalLimit} requests. Resets at {nextMinute}"
 				};
 
 				if (isTrainingMode)
 				{
-					var violation = $"{now:yyyy-MM-dd HH:mm}|route|{path}|{routeCount}/{routeLimit}";
+					var violation = $"{now:yyyy-MM-dd HH:mm}|global|{ip}|{globalCount}/{GlobalLimit}";
 					await db.SetAddAsync(trainingViolationsKey, violation);
-					Console.WriteLine($"🔍 [Training] Route {path} would have exceeded limit ({routeCount}/{routeLimit})");
+					Console.WriteLine($"🔍 [Training] {ip} would have exceeded global limit ({globalCount}/{GlobalLimit})");
 					return (false, info);
 				}
 
-				Console.WriteLine($"*** => [RateLimit] Global route limit exceeded for {path} ({routeCount}/{routeLimit})");
+				Console.WriteLine($"*** => [RateLimit] {ip} exceeded global limit ({globalCount}/{GlobalLimit})");
 				return (true, info);
 			}
-		}
 
-		return (false, null);
+			//  Per-IP independent limit
+			var ipKey = $"{GetKeyPrefix()}ratelimit:ip:{ip}:{minuteWindow}";
+			var ipCount = await db.StringIncrementAsync(ipKey);
+			await db.KeyExpireAsync(ipKey, TimeSpan.FromMinutes(2));
+
+			if (ipCount > PerIpLimit)
+			{
+				var info = new RateLimitExceededInfo
+				{
+					Type = "IP Specific",
+					Limit = PerIpLimit.ToString(),
+					Current = ipCount.ToString(),
+					ResetAt = nextMinute,
+					Message = $"IP-specific rate limit exceeded: {ipCount}/{PerIpLimit} requests. Resets at {nextMinute}"
+				};
+
+				if (isTrainingMode)
+				{
+					var violation = $"{now:yyyy-MM-dd HH:mm}|ip|{ip}|{ipCount}/{PerIpLimit}";
+					await db.SetAddAsync(trainingViolationsKey, violation);
+					Console.WriteLine($"🔍 [Training] {ip} would have exceeded per-IP limit ({ipCount}/{PerIpLimit})");
+					return (false, info);
+				}
+
+				Console.WriteLine($"*** => [RateLimit] {ip} exceeded per-IP limit ({ipCount}/{PerIpLimit})");
+				return (true, info);
+			}
+
+			// 🔁 Global per-route rate limiting (across all IPs)
+			var routeLimit = ProxyConfig.Current?.Routes
+				.FirstOrDefault(r => r.CompiledRegex.IsMatch(path))
+				?.RateLimitPerMinute;
+
+			if (routeLimit.HasValue)
+			{
+				var routeKey = $"{GetKeyPrefix()}ratelimit:{path}:{minuteWindow}";
+				var routeCount = await db.StringIncrementAsync(routeKey);
+				await db.KeyExpireAsync(routeKey, TimeSpan.FromMinutes(2));
+
+				if (routeCount > routeLimit.Value)
+				{
+					var info = new RateLimitExceededInfo
+					{
+						Type = "Route Specific",
+						Limit = routeLimit.Value.ToString(),
+						Current = routeCount.ToString(),
+						ResetAt = nextMinute,
+						Message = $"Route-specific rate limit exceeded: {routeCount}/{routeLimit} requests for path '{path}'. Resets at {nextMinute}"
+					};
+
+					if (isTrainingMode)
+					{
+						var violation = $"{now:yyyy-MM-dd HH:mm}|route|{path}|{routeCount}/{routeLimit}";
+						await db.SetAddAsync(trainingViolationsKey, violation);
+						Console.WriteLine($"🔍 [Training] Route {path} would have exceeded limit ({routeCount}/{routeLimit})");
+						return (false, info);
+					}
+
+					Console.WriteLine($"*** => [RateLimit] Global route limit exceeded for {path} ({routeCount}/{routeLimit})");
+					return (true, info);
+				}
+			}
+
+			return (false, null);
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"❌ [RateLimiter] Redis error: {ex.Message}");
+			// Fail open: allow all
+			return (false, null);
+		}
 	}
 }

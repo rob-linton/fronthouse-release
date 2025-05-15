@@ -106,7 +106,9 @@ public static class ConfigLoader
         catch (Exception ex)
         {
             var error = new ValidationFailure("Config", $"Unexpected error: {ex.Message}");
-            throw new ConfigurationException("Failed to load configuration", new[] { error });
+            Console.WriteLine($"❌ [ConfigLoader] Failed to load configuration: {ex.Message}");
+            // Fail open: return a minimal config
+            return new ProxyConfig();
         }
     }
 

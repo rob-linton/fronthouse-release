@@ -97,44 +97,55 @@ public class ProxyConfig : INotifyPropertyChanged
 
 	public static async Task<ProxyConfig> LoadAsync(string key, ILogger? logger = null)
 	{
-		var config = await ConfigLoader.LoadConfigAsync(key, logger);
-		Current = config;
-		
-		// If no base64 certificate in config, try environment variables
-		if (string.IsNullOrEmpty(config.Tls.CertificateBase64))
+		try
 		{
-			config.SslCertPath = EnvHelper.Get("SSL_CERT_PATH", string.Empty);
-			config.SslCertPassword = EnvHelper.Get("SSL_CERT_PASSWORD", string.Empty);
-		}
+			var config = await ConfigLoader.LoadConfigAsync(key, logger);
+			Current = config;
+			
+			// If no base64 certificate in config, try environment variables
+			if (string.IsNullOrEmpty(config.Tls.CertificateBase64))
+			{
+				config.SslCertPath = EnvHelper.Get("SSL_CERT_PATH", string.Empty);
+				config.SslCertPassword = EnvHelper.Get("SSL_CERT_PASSWORD", string.Empty);
+			}
 
-		// If no API credentials in config, try environment variables
-		if (string.IsNullOrEmpty(config.Api.Key))
+			// If no API credentials in config, try environment variables
+			if (string.IsNullOrEmpty(config.Api.Key))
+			{
+				config.Api.Key = EnvHelper.Get("KEY", string.Empty);
+			}
+			if (string.IsNullOrEmpty(config.Api.Token))
+			{
+				config.Api.Token = EnvHelper.Get("TOKEN", string.Empty);
+			}
+
+			if (string.IsNullOrEmpty(config.Redis.ConnectionString))
+			{
+				config.Redis.ConnectionString = EnvHelper.Get("REDIS_CONNECTION", string.Empty);
+			}
+
+			if (string.IsNullOrEmpty(config.ServerHeader))
+			{
+				config.ServerHeader = EnvHelper.Get("SERVER_HEADER", string.Empty);
+			}
+
+			RedisConnection = RedisConnectionFactory.GetConnection(config.Redis.ConnectionString);
+
+			foreach (var route in config.Routes)
+			{
+				route.ClientCertificate?.StartWatcher();
+			}
+
+			return config;
+		}
+		catch (Exception ex)
 		{
-			config.Api.Key = EnvHelper.Get("KEY", string.Empty);
+			Console.WriteLine($"❌ [ProxyConfig] Failed to load config: {ex.Message}");
+			// Fail open: return a minimal config
+			var fallback = new ProxyConfig();
+			Current = fallback;
+			return fallback;
 		}
-		if (string.IsNullOrEmpty(config.Api.Token))
-		{
-			config.Api.Token = EnvHelper.Get("TOKEN", string.Empty);
-		}
-
-		if (string.IsNullOrEmpty(config.Redis.ConnectionString))
-		{
-			config.Redis.ConnectionString = EnvHelper.Get("REDIS_CONNECTION", string.Empty);
-		}
-
-		if (string.IsNullOrEmpty(config.ServerHeader))
-		{
-			config.ServerHeader = EnvHelper.Get("SERVER_HEADER", string.Empty);
-		}
-
-		RedisConnection = RedisConnectionFactory.GetConnection(config.Redis.ConnectionString);
-
-		foreach (var route in config.Routes)
-		{
-			route.ClientCertificate?.StartWatcher();
-		}
-
-		return config;
 	}
 	// initial load entry point
 	public static async Task<ProxyConfig> LoadFromApi(string key, ILogger? logger = null)

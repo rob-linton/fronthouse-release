@@ -50,15 +50,38 @@ public class ProxyMiddleware
 		var ip = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
 		var path = context.Request.Path.ToString();
 		
-		var redis = ProxyConfig.RedisConnection?.GetDatabase()
-			?? throw new InvalidOperationException("Redis is not initialized.");
+		IDatabase? redis = null;
+		try
+		{
+			redis = ProxyConfig.RedisConnection?.GetDatabase();
+			if (redis == null)
+				throw new Exception("Redis is not initialized.");
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"❌ [ProxyMiddleware] Redis unavailable: {ex.Message}");
+			// Fail open: set safe defaults
+		}
 		string totalKey = $"{ClientPrefix}:req:total:{ip}";
 		string blockedKey = $"{ClientPrefix}:req:blocked:{ip}";
 		string allowAllKey = $"{ClientPrefix}:req:allow:{ip}";
 
-		var total = (long)(await redis.StringGetAsync(totalKey));
-		var blockedCount = (long)(await redis.StringGetAsync(blockedKey));
-		var credibility = 1.0 - (double)blockedCount / total;
+		long total = 1, blockedCount = 0;
+		try
+		{
+			if (redis != null)
+			{
+				total = (long)(await redis.StringGetAsync(totalKey));
+				blockedCount = (long)(await redis.StringGetAsync(blockedKey));
+			}
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"❌ [ProxyMiddleware] Redis read error: {ex.Message}");
+			// Fail open: use safe defaults
+			total = 1; blockedCount = 0;
+		}
+		double credibility = 1.0 - (double)blockedCount / total;
 		double blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
 
 		// 🔒 Rate limiting check
@@ -105,11 +128,20 @@ public class ProxyMiddleware
 				if (BlacklistService.IsTrainingMode())
 				{
 					// Track circuit breaker triggers in training mode
-					var db = ProxyConfig.RedisConnection!.GetDatabase();
+					var db = ProxyConfig.RedisConnection?.GetDatabase();
 					var now = DateTime.UtcNow;
 					var trainingKey = $"{ClientPrefix}:training:circuit:violations";
 					var violation = $"{now:yyyy-MM-dd HH:mm}|{context.Request.Path}|{route.CircuitBreaker.OpenPeriodSeconds}s";
-					await db.SetAddAsync(trainingKey, violation);
+					try
+					{
+						if (db != null)
+							await db.SetAddAsync(trainingKey, violation);
+					}
+					catch (Exception ex)
+					{
+						Console.WriteLine($"❌ [ProxyMiddleware] Redis circuit breaker log error: {ex.Message}");
+						// Fail open: do nothing
+					}
 					Console.WriteLine($"🔍 [Training] Circuit breaker would have blocked request to {context.Request.Path} from {ip}, credibility ({credibility:P0})");
 				}
 				else
@@ -556,36 +588,46 @@ public class ProxyMiddleware
 
 	private static async Task TrackIpAsync(string ip, bool blocked)
 	{
-		var redis = ProxyConfig.RedisConnection?.GetDatabase()
-			?? throw new InvalidOperationException("Redis is not initialized.");
-
-		string totalKey = $"{ClientPrefix}:req:total:{ip}";
-		string blockedKey = $"{ClientPrefix}:req:blocked:{ip}";
-		string allowAllKey = $"{ClientPrefix}:req:allow:{ip}";
-		TimeSpan ttl = TimeSpan.FromHours(24);
-
-		var total = await redis.StringIncrementAsync(totalKey);
-		await redis.KeyExpireAsync(totalKey, ttl);
-
-		if (blocked)
+		IDatabase? redis = null;
+		try
 		{
-			await redis.StringIncrementAsync(blockedKey);
-			await redis.KeyExpireAsync(blockedKey, ttl);
+			redis = ProxyConfig.RedisConnection?.GetDatabase();
+			if (redis == null)
+				throw new Exception("Redis is not initialized.");
+
+			string totalKey = $"{ClientPrefix}:req:total:{ip}";
+			string blockedKey = $"{ClientPrefix}:req:blocked:{ip}";
+			string allowAllKey = $"{ClientPrefix}:req:allow:{ip}";
+			TimeSpan ttl = TimeSpan.FromHours(24);
+
+			var total = await redis.StringIncrementAsync(totalKey);
+			await redis.KeyExpireAsync(totalKey, ttl);
+
+			if (blocked)
+			{
+				await redis.StringIncrementAsync(blockedKey);
+				await redis.KeyExpireAsync(blockedKey, ttl);
+			}
+
+			var blockedCount = (long)(await redis.StringGetAsync(blockedKey));
+			var credibility = 1.0 - (double)blockedCount / total;
+			double blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
+
+			if (credibility >= blockThreshold)
+			{
+				await redis.StringSetAsync(allowAllKey, "1", ttl);
+				Console.WriteLine($"*** => 🛡️ [IP Credibility] {ip} is whitelisted, credibility ({credibility:P0})");
+			}
+			else
+			{
+				await redis.KeyDeleteAsync(allowAllKey);
+				Console.WriteLine($"*** => 🛡️ [IP Credibility] {ip} is NOT trusted, credibility ({credibility:P0})");
+			}
 		}
-
-		var blockedCount = (long)(await redis.StringGetAsync(blockedKey));
-		var credibility = 1.0 - (double)blockedCount / total;
-		double blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
-
-		if (credibility >= blockThreshold)
+		catch (Exception ex)
 		{
-			await redis.StringSetAsync(allowAllKey, "1", ttl);
-			Console.WriteLine($"*** => 🛡️ [IP Credibility] {ip} is whitelisted, credibility ({credibility:P0})");
-		}
-		else
-		{
-			await redis.KeyDeleteAsync(allowAllKey);
-			Console.WriteLine($"*** => 🛡️ [IP Credibility] {ip} is NOT trusted, credibility ({credibility:P0})");
+			Console.WriteLine($"❌ [TrackIpAsync] Redis error: {ex.Message}");
+			// Fail open: do nothing
 		}
 	}
 
