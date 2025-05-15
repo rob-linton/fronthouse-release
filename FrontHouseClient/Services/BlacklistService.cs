@@ -39,16 +39,16 @@ public static class BlacklistService
 				try 
 				{ 
 					await RefreshRemoteBlacklistAsync();
+					await MergeUserListsIntoRedisAsync();
 					consecutiveFailures = 0; // Reset on success
 				}
 				catch (Exception ex)
 				{
 					consecutiveFailures++;
 					var backoffSeconds = Math.Min(Math.Pow(2, consecutiveFailures), 300); // Max 5 minutes
-					Console.WriteLine($"⚠️ [Remote Blacklist] Refresh attempt {consecutiveFailures} failed:");
+					Console.WriteLine($"⚠️ [Remote Blacklist/User Lists] Refresh attempt {consecutiveFailures} failed:");
 					Console.WriteLine($"  - Error: {ex.Message}");
 					Console.WriteLine($"  - Next retry in {backoffSeconds} seconds");
-					Console.WriteLine($"  - Using cached data ({_remoteBlacklist.Count} URLs)");
 				}
 
 				await Task.Delay(TimeSpan.FromSeconds(600));
@@ -134,6 +134,77 @@ public static class BlacklistService
 			Console.WriteLine($"Stack Trace:");
 			Console.WriteLine(ex.StackTrace);
 			throw;
+		}
+	}
+
+	private static async Task<List<string>> FetchUserGeneratedBlacklistAsync()
+	{
+		var apiUrl = EnvHelper.Get("API_BASE_URL", "https://api.example.invalid");
+		apiUrl = $"{apiUrl}/blacklist/{_key}";
+
+		var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
+		request.Headers.Add("X-API-Key", _key);
+		request.Headers.Add("X-API-Token", _token);
+
+		using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		var response = await _httpClient.SendAsync(request, cts.Token);
+		response.EnsureSuccessStatusCode();
+
+		var text = await response.Content.ReadAsStringAsync();
+		var urls = text
+			.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+			.Select(line => line.Trim())
+			.Where(line => !string.IsNullOrEmpty(line) && !line.StartsWith("#") && line.StartsWith("/"))
+			.ToList();
+		return urls;
+	}
+
+	private static async Task<List<string>> FetchUserGeneratedWhitelistAsync()
+	{
+		var apiUrl = EnvHelper.Get("API_BASE_URL", "https://api.example.invalid");
+		apiUrl = $"{apiUrl}/whitelist/{_key}";
+
+		var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
+		request.Headers.Add("X-API-Key", _key);
+		request.Headers.Add("X-API-Token", _token);
+
+		using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+		var response = await _httpClient.SendAsync(request, cts.Token);
+		response.EnsureSuccessStatusCode();
+
+		var text = await response.Content.ReadAsStringAsync();
+		var urls = text
+			.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+			.Select(line => line.Trim())
+			.Where(line => !string.IsNullOrEmpty(line) && !line.StartsWith("#") && line.StartsWith("/"))
+			.ToList();
+		return urls;
+	}
+
+	private static async Task MergeUserListsIntoRedisAsync()
+	{
+		var db = _redis.GetDatabase();
+		try
+		{
+			var userBlacklist = await FetchUserGeneratedBlacklistAsync();
+			var userWhitelist = await FetchUserGeneratedWhitelistAsync();
+
+			string blacklistKey = $"{ClientPrefix}:urls:blacklist";
+			string whitelistKey = $"{ClientPrefix}:urls:whitelist";
+
+			if (userBlacklist.Count > 0)
+			{
+				await db.SetAddAsync(blacklistKey, userBlacklist.Select(x => (RedisValue)x).ToArray());
+			}
+			if (userWhitelist.Count > 0)
+			{
+				await db.SetAddAsync(whitelistKey, userWhitelist.Select(x => (RedisValue)x).ToArray());
+			}
+			Console.WriteLine($"✔️ [User Lists] Merged {userBlacklist.Count} blacklist and {userWhitelist.Count} whitelist URLs into Redis.");
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"❌ [User Lists] Failed to merge user lists into Redis: {ex.Message}");
 		}
 	}
 
