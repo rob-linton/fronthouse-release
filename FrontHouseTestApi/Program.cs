@@ -46,7 +46,7 @@ app.Map("{*url}", async context =>
 
 	Console.WriteLine("========================");
 
-	if (path.StartsWith("/fronthouse-good-good-good-test/"))
+	if (path.StartsWith("/fronthouse-good-good-good-test"))
 	{
 		context.Response.StatusCode = 200;
 
@@ -60,9 +60,9 @@ app.Map("{*url}", async context =>
 			Console.WriteLine($"Error adding headers: {ex.Message}");
 		}
 
-		await context.Response.WriteAsync("OK");
+		await context.Response.WriteAsync("OK GOOD");
 	}
-	else if (path.StartsWith("/fronthouse-bad-bad-bad-test/"))
+	else if (path.StartsWith("/fronthouse-bad-bad-bad-test"))
 	{
 		context.Response.StatusCode = 400;
 
@@ -82,7 +82,7 @@ app.Map("{*url}", async context =>
 	else
 	{
 		context.Response.StatusCode = 200;
-		await context.Response.WriteAsync("OK");
+		await context.Response.WriteAsync("OK!");
 	}
 });
 

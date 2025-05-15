@@ -252,7 +252,7 @@ public class ProxyMiddleware
 		// now we can send the request
 		//
 
-	
+		
 
 		HttpResponseMessage? responseMessage = null;
 		HttpResponseMessage? responseWafMessage = null;
@@ -310,7 +310,6 @@ public class ProxyMiddleware
 				responseWafMessage = await httpClient.SendAsync(wafRequest);
 				if (responseWafMessage.StatusCode != HttpStatusCode.OK)
 				{
-					responseMessage = responseWafMessage;
 					requestOK = false;
 				}
 			}
@@ -318,7 +317,8 @@ public class ProxyMiddleware
 			{ 
 				// Log the error
 				Console.WriteLine($"*** => ⚠️ [WAF] Error sending request to WAF: {lastEx?.Message}");
-				requestOK = false;
+				
+				//requestOK = true;
 			}
 			finally
 			{
@@ -333,6 +333,7 @@ public class ProxyMiddleware
 
 				try
 				{
+					Console.WriteLine($"Sending request to {targetUrl} with method {requestMessage.Method}");
 					responseMessage = await httpClient.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead);
 
 

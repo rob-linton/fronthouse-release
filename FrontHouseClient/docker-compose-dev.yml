@@ -12,14 +12,6 @@ services:
     volumes:
       - /mnt/c/app/owasp:/etc/modsecurity.d/owasp-crs
 
-  fronthouse-owasp-backend:
-    image: registry.invalid/example/fronthouse-test-api
-    container_name: fronthouse-owasp-backend
-    restart: unless-stopped
-    ports:
-      - "8081:8081"
 
-volumes:
-  fronthouse_certs:
-  fronthouse_redis:
-  fronthouse_owasp:
+
+
