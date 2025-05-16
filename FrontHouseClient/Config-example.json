@@ -1,11 +1,16 @@
 {
   "Comment": "***This is a comment***",
+  "Api": {
+    "Key": "your-api-key",
+    "Token": "your-api-token"
+  },
   "Tls": {
     "CertificateBase64": "base64-encoded-cert-data",
     "CertificatePassword": "your-cert-password"
   },
   "Redis": {
-    "ConnectionString": "localhost:6379"
+    "ConnectionString": "localhost:6379",
+    "RateLimitPrefix": "ratelimit:"
   },
   "Routes": [
     {
@@ -23,8 +28,7 @@
       },
       "CircuitBreaker": {
         "FailureThreshold": 5,
-        "OpenPeriodSeconds": 30,
-        "FailureWindowSeconds": 60
+        "OpenPeriodSeconds": 30
       },
       "Targets": [
         {
@@ -82,5 +86,8 @@
       ]
     }
   ],
-  "ServerHeader": "FrontHouse/1.0"
+  "ServerHeader": "FrontHouse/1.0",
+  "Mode": "training",
+  "SslCertPath": "",
+  "SslCertPassword": ""
 }
