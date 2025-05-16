@@ -1,5 +1,6 @@
+version: '3.8'
+
 services:
-    
   fronthouse-client:
     image: registry.invalid/example/fronthouse-client
     container_name: fronthouse-client
@@ -7,11 +8,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
-    environment:
-      DOMAIN: test4.fronthouse.example.invalid
-      EMAIL: admin@example.invalid
-      KEY: dev
-      TOKEN: REPLACE_WITH_YOUR_OWN_VALUE
+    env_file:
+      - .fronthouse-env
     volumes:
       - fronthouse_certs:/app/certs
       - fronthouse_redis:/app/redis
@@ -35,7 +33,6 @@ services:
     restart: unless-stopped
     ports:
       - "8081:8081"
-
 
 volumes:
   fronthouse_certs:

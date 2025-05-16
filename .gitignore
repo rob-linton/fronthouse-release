@@ -400,3 +400,4 @@ FodyWeavers.xsd
 *.sln.iml
 FrontHouseAgent/FrontHouseAgent/.env
 *.env
+FrontHouseClient/.fronthouse-env

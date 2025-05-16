@@ -268,6 +268,13 @@ public class ProxyMiddleware
 		{
 			var wafUrl = EnvHelper.Require("OWASP_CRS_URL");
 
+			// console output
+			Console.WriteLine("-----------------------------------------------------------------------------------------");
+			Console.WriteLine($"*** => 🔒 [WAF] Sending request to WAF: {wafUrl}");
+			Console.WriteLine($"*** => 🔒 [WAF] Request to WAF: {requestMessage.RequestUri}");
+			Console.WriteLine($"*** => 🔒 [WAF] Request method: {requestMessage.Method}");
+			Console.WriteLine($"*** => 🔒 [WAF] Request headers: {string.Join(", ", requestMessage.Headers)}");
+
 			// Build wafRequest to mimic the incoming request
 			var wafUri = new UriBuilder(wafUrl)
 			{
