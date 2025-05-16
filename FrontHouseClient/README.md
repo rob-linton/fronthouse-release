@@ -197,21 +197,24 @@ In **production mode**, the proxy evaluates each request against a set of escala
 
 ```json
 {
+  "Comment": "***This is a comment***",
   "Api": {
-    "Key": "your-api-key",        // API key for remote blacklist URL lookup and Redis prefix
-    "Token": "your-api-token"     // API token for remote API auth
+    "Key": "your-api-key",
+    "Token": "your-api-token"
   },
   "Tls": {
-    "CertificateBase64": "base64-encoded-cert-data",  // Base64 encoded PFX/PKCS#12
-    "CertificatePassword": "your-cert-password"       // Certificate password
+    "CertificateBase64": "base64-encoded-cert-data",
+    "CertificatePassword": "your-cert-password"
+  },
+  "Redis": {
+    "ConnectionString": "localhost:6379",
+    "RateLimitPrefix": "ratelimit:"
   },
   "Routes": [
     {
       "PathRegex": "^/api",
       "RateLimitPerMinute": 30,
       "LoadBalancing": "WeightedRoundRobin",
-      "PreserveRequestPath": false,
-      "PreserveQueryString": true,
       "StickySession": {
         "Enabled": true,
         "Strategy": "Cookie",
@@ -219,24 +222,62 @@ In **production mode**, the proxy evaluates each request against a set of escala
       },
       "RetryPolicy": {
         "MaxRetries": 2,
-        "RetryDelayMs": 200
+        "RetryDelayMs": 250
       },
       "CircuitBreaker": {
-        "FailureThreshold": 10,
-        "OpenPeriodSeconds": 30,
-        "FailureWindowSeconds": 60
-      },
-      "ClientCertificate": {
-        "CertPath": "certs/client.pfx",
-        "CertPassword": "secret"
+        "FailureThreshold": 5,
+        "OpenPeriodSeconds": 30
       },
       "Targets": [
         {
-          "Url": "https://api-backend-1.internal",
+          "Url": "http://localhost:5001",
           "Weight": 3,
           "HealthCheck": {
             "Type": "http",
             "Path": "/health",
+            "IntervalSeconds": 10
+          }
+        },
+        {
+          "Url": "http://localhost:5002",
+          "Weight": 1,
+          "HealthCheck": {
+            "Type": "tcp",
+            "IntervalSeconds": 10
+          }
+        }
+      ]
+    },
+    {
+      "PathRegex": "^/admin",
+      "RateLimitPerMinute": 30,
+      "LoadBalancing": "RoundRobin",
+      "Targets": [
+        {
+          "Url": "http://localhost:6001",
+          "Weight": 1
+        },
+        {
+          "Url": "http://localhost:6002",
+          "Weight": 1
+        }
+      ]
+    },
+    {
+      "PathRegex": "^/grpc/.*",
+      "LoadBalancing": "RoundRobin",
+      "GrpcConfig": {
+        "MaxMessageSize": 4194304,
+        "EnableCompression": true,
+        "KeepAliveInterval": 60
+      },
+      "Targets": [
+        {
+          "Url": "https://grpc.example.invalid:50051",
+          "Weight": 1,
+          "HealthCheck": {
+            "Type": "grpc",
+            "Path": "/grpc.health.v1.Health/Check",
             "IntervalSeconds": 10
           }
         }
@@ -244,7 +285,9 @@ In **production mode**, the proxy evaluates each request against a set of escala
     }
   ],
   "ServerHeader": "FrontHouse/1.0",
-  "Comment": "Optional comment describing this configuration"
+  "Mode": "training",
+  "SslCertPath": "",
+  "SslCertPassword": ""
 }
 ```
 
