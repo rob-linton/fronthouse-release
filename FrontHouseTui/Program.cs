@@ -291,7 +291,7 @@ class Program
 
 						// --- Calculate available rows for paging based on actual console height and layout ---
 						int totalHeight = AnsiConsole.Console.Profile.Height;
-						int headerHeight = 9; // FigletText and padding (adjust as needed)
+						int headerHeight = 10; // FigletText and padding (adjust as needed)
 						int footerHeight = 3; // Footer panel and padding (adjust as needed)
 						int availableHeight = totalHeight - headerHeight - footerHeight;
 
@@ -402,10 +402,14 @@ class Program
 			var totalVal = await _db.StringGetAsync(totalKey);
 
 			// Set blocked to 0 if the value is null or not a valid number
-			var blockedVal = await _db.StringGetAsync(blockedKey);
 			long blocked = 0;
-			if (!blockedVal.IsNullOrEmpty && long.TryParse(blockedVal, out var b))
-				blocked = b;
+			try
+			{
+				var blockedVal = await _db.StringGetAsync(blockedKey);
+				if (!blockedVal.IsNullOrEmpty && long.TryParse(blockedVal, out var b))
+					blocked = b;
+			}
+			catch { }
 
 			if (long.TryParse(totalVal, out var total) && total > 0)
 			{
