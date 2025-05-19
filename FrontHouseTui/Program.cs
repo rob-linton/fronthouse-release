@@ -179,8 +179,7 @@ class Program
 					var breakdownChart = new BreakdownChart()
 						.Width((int)containerWidth)
 						.AddItem("Good", goodSum, Color.Green)
-						.AddItem("Blocked", blockedSum, Color.Red)
-						.AddItem("Total", totalSum, Color.Blue);
+						.AddItem("Blocked", blockedSum, Color.Red);
 
 					var connectionOverviewPanel = new Panel(breakdownChart)
 						.Header("[bold yellow]Connection Overview[/]")
