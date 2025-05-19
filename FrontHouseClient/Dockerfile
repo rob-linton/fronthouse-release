@@ -10,6 +10,7 @@ COPY FrontHouseClient ./FrontHouseClient
 COPY FrontHouse.Common ./FrontHouse.Common
 COPY FrontHouseLetsEncrypt ./FrontHouseLetsEncrypt 
 COPY FrontHouseTui ./FrontHouseTui 
+COPY FrontHouseTestApi ./FrontHouseTestApi
 
 RUN cd FrontHouseClient && \
     dotnet restore && \
@@ -22,6 +23,10 @@ RUN cd FrontHouseLetsEncrypt && \
 RUN cd FrontHouseTui && \
     dotnet restore && \
     dotnet publish FrontHouseTui.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o /app/out
+
+RUN cd FrontHouseTestApi && \
+    dotnet restore && \
+    dotnet publish FrontHouseTestApi.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -o /app/out
 
 # --------- RUNTIME STAGE ---------
 FROM ubuntu:22.04 AS runtime
@@ -38,7 +43,7 @@ COPY FrontHouseClient/env-production .env
 
 RUN rm -f *.dbg
 RUN rm -f *.pdb
-RUN chmod +x FrontHouseClient FrontHouseLetsEncrypt FrontHouseTui
+RUN chmod +x FrontHouseClient FrontHouseLetsEncrypt FrontHouseTui FrontHouseTestApi
 
 # Startup script
 COPY FrontHouseClient/startup.sh ./startup.sh

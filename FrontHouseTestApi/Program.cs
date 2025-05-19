@@ -6,6 +6,8 @@ using System.Threading.Tasks;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.UseUrls("http://0.0.0.0:8081");
+
 // Configure logging filters
 //builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
 //builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);

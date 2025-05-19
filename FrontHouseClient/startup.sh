@@ -27,5 +27,8 @@ redis-server /etc/redis/redis.conf &
 # Start FrontHouseLetsEncrypt
 ./FrontHouseLetsEncrypt &
 
+# Start FrontHouseTestApi
+./FrontHouseTestApi &
+
 # Start FrontHouseClient
 ./FrontHouseClient
