@@ -23,10 +23,11 @@ app.MapGet("/ping", () => "pong");
 app.Map("{*url}", async context =>
 {
 	var path = context.Request.Path.ToString();
+	var query = context.Request.QueryString.ToString();
 
 	//Console.WriteLine("=== Incoming Request ===");
 	//Console.WriteLine("-------------------------------------------------");
-	Console.WriteLine($"WAF PASS OK - {context.Request.Method} {path}");
+	Console.WriteLine($"[WAF] PASS OK: {context.Request.Method} {path}?{query}");
 	//Console.WriteLine("-------------------------------------------------");
 
 	// Log headers
