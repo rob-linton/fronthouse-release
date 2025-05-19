@@ -289,13 +289,20 @@ class Program
 							.Where(key => !key.ToString().StartsWith($"{RedisPrefix}:req"))
 							.ToArray();
 
-						// --- Calculate available rows for paging ---
-						int dataPanelHeight = Math.Max(1, AnsiConsole.Console.Profile.Height / 2 - 6); // Estimate, adjust as needed
-						dataPageSize = Math.Max(1, dataPanelHeight);
+						// Calculate available rows for paging based on actual console height and layout
+						int totalHeight = AnsiConsole.Console.Profile.Height;
+						int headerHeight = 6; // FigletText and padding (adjust as needed)
+						int footerHeight = 3; // Footer panel and padding (adjust as needed)
+						int availableHeight = totalHeight - headerHeight - footerHeight;
 
-						int totalPages = dataKeys.Length == 0 ? 0 : (dataKeys.Length + dataPageSize - 1) / dataPageSize;
+						int tableOverhead = 3; // Table header and borders
+						dataPageSize = Math.Max(1, availableHeight - tableOverhead);
+
+						int totalPages = (dataKeys.Length + dataPageSize - 1) / dataPageSize; // Correct calculation
+
+						// Clamp dataPageIndex to valid range
 						if (totalPages == 0) dataPageIndex = 0;
-						else dataPageIndex = Math.Min(dataPageIndex, totalPages - 1);
+						else if (dataPageIndex > totalPages - 1) dataPageIndex = 0;
 
 						var pagedKeys = dataKeys
 							.Skip(dataPageIndex * dataPageSize)
@@ -327,7 +334,7 @@ class Program
 						}
 
 						// --- Add paging footer if needed ---
-						if (totalPages > 1 && pagedKeys.Length > 0)
+						if (totalPages > 1)
 						{
 							dataTable.AddRow(
 								$"[grey]Page {dataPageIndex + 1} of {totalPages} (n: next, p: prev)[/]",
