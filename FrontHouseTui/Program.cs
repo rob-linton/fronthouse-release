@@ -12,12 +12,13 @@ using FrontHouse.Common;
 using System.IO;
 using Spectre.Console.Rendering;
 using System.Text;
+using DotNetEnv;
 
 class Program
 {
 	private static IConnectionMultiplexer _redis = null!;
 	private static IDatabase _db = null!;
-	private static string RedisPrefix = "dev";
+	private static string RedisPrefix = "";
 	private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2);
 
 	private static readonly List<int> BlockedHistory = new();
@@ -28,42 +29,28 @@ class Program
 	static async Task Main(string[] args)
 	{
 		string envFilePath = ".env";
-		string? redisConnectionString;
-		string? redisPrefix;
-
-		if (args.Length >= 2)
+		string? redisConnectionString = null;
+		string? redisPrefix = null;
+		
+		// Load from .env if it exists
+		if (File.Exists(envFilePath))
 		{
-			redisConnectionString = args[0];
-			redisPrefix = args[1];
-
-			// Save to .env file
-			File.WriteAllLines(envFilePath, new[]
-			{
-				$"REDIS_CONNECTION_STRING={redisConnectionString}",
-				$"REDIS_PREFIX={redisPrefix}"
-			});
+			Env.Load(envFilePath);
 		}
-		else
+
+		// Try to get from loaded env or system environment
+		redisConnectionString ??= Environment.GetEnvironmentVariable("REDIS_CONNECTION");
+		redisPrefix ??= Environment.GetEnvironmentVariable("KEY");
+
+		// Apply default if still not set
+		redisConnectionString ??= "redis://localhost:6379";
+
+		if (string.IsNullOrEmpty(redisPrefix))
 		{
-			// Load from .env file
-			if (File.Exists(envFilePath))
-			{
-				var lines = File.ReadAllLines(envFilePath);
-				redisConnectionString = lines.FirstOrDefault(line => line.StartsWith("REDIS_CONNECTION_STRING="))?.Split('=')[1] ?? "default_connection_string";
-				redisPrefix = lines.FirstOrDefault(line => line.StartsWith("REDIS_PREFIX="))?.Split('=')[1] ?? "default_prefix";
-
-				if (string.IsNullOrEmpty(redisConnectionString) || string.IsNullOrEmpty(redisPrefix))
-				{
-					Console.WriteLine("Error: .env file is missing required values.");
-					return;
-				}
-			}
-			else
-			{
-				Console.WriteLine("Usage: FrontHouseTui <RedisConnectionString> <RedisPrefix>");
-				return;
-			}
+			Console.WriteLine("Usage: FrontHouseTui <RedisConnectionString> <RedisPrefix>");
+			return;
 		}
+
 
 		_redis = RedisConnectionFactory.GetConnection(redisConnectionString);
 		_db = _redis.GetDatabase();
@@ -81,6 +68,9 @@ class Program
 		bool autoRefresh = true; // Automatic refresh is on by default
 		int refreshDelay = 2; // Default refresh delay in seconds
 		bool showLineChart = false;
+
+		int dataPageIndex = 0; // <-- Add this for paging
+		int dataPageSize = 10; // <-- Will be set dynamically
 
 		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
@@ -119,6 +109,15 @@ class Program
 						else if (key == 'q')
 						{
 							return; // Exit the application
+						}
+						// --- Paging controls ---
+						else if (key == 'n')
+						{
+							dataPageIndex++; // Next page
+						}
+						else if (key == 'p')
+						{
+							dataPageIndex = Math.Max(0, dataPageIndex - 1); // Previous page
 						}
 					}
 
@@ -289,7 +288,20 @@ class Program
 							.Keys(pattern: $"{RedisPrefix}*", pageSize: 1000)
 							.Where(key => !key.ToString().StartsWith($"{RedisPrefix}:req"))
 							.ToArray();
-						
+
+						// --- Calculate available rows for paging ---
+						int dataPanelHeight = Math.Max(1, AnsiConsole.Console.Profile.Height / 2 - 6); // Estimate, adjust as needed
+						dataPageSize = Math.Max(1, dataPanelHeight);
+
+						int totalPages = dataKeys.Length == 0 ? 0 : (dataKeys.Length + dataPageSize - 1) / dataPageSize;
+						if (totalPages == 0) dataPageIndex = 0;
+						else dataPageIndex = Math.Min(dataPageIndex, totalPages - 1);
+
+						var pagedKeys = dataKeys
+							.Skip(dataPageIndex * dataPageSize)
+							.Take(dataPageSize)
+							.ToArray();
+
 						var dataTable = new Table()
 							.AddColumn(new TableColumn("[bold]Key[/]").Width(colWidth))
 							.AddColumn("[bold]Value[/]")
@@ -297,14 +309,30 @@ class Program
 							.BorderColor(Color.Grey)
 							.Expand();
 
-						foreach (var key in dataKeys)
+						if (pagedKeys.Length == 0)
 						{
-							try
+							dataTable.AddRow("[grey]No data[/]", "");
+						}
+						else
+						{
+							foreach (var key in pagedKeys)
 							{
-								var value = await _db.StringGetAsync(key);
-								dataTable.AddRow(key.ToString(), value.ToString());
+								try
+								{
+									var value = await _db.StringGetAsync(key);
+									dataTable.AddRow(key.ToString(), value.ToString());
+								}
+								catch { }
 							}
-							catch { }
+						}
+
+						// --- Add paging footer if needed ---
+						if (totalPages > 1 && pagedKeys.Length > 0)
+						{
+							dataTable.AddRow(
+								$"[grey]Page {dataPageIndex + 1} of {totalPages} (n: next, p: prev)[/]",
+								""
+							);
 						}
 
 						var dataPanel = new Panel(dataTable)

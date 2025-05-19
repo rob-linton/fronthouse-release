@@ -2,8 +2,7 @@
   "profiles": {
     "FrontHouseTui": {
       "commandName": "Project",
-      "commandLineArgs": "redis://localhost:6379 dev",
-      "workingDirectory": "C:\\Users\\Developer\\SRC\\fronthouse\\FrontHouseTui"
+      "workingDirectory": "C:\\Users\\Developer\\SRC\\fronthouse\\FrontHouseClient"
     }
   }
 }
