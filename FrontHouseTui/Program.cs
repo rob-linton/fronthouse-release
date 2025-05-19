@@ -291,7 +291,7 @@ class Program
 
 						// --- Calculate available rows for paging based on actual console height and layout ---
 						int totalHeight = AnsiConsole.Console.Profile.Height;
-						int headerHeight = 6; // FigletText and padding (adjust as needed)
+						int headerHeight = 9; // FigletText and padding (adjust as needed)
 						int footerHeight = 3; // Footer panel and padding (adjust as needed)
 						int availableHeight = totalHeight - headerHeight - footerHeight;
 
