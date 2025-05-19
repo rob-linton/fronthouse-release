@@ -75,7 +75,7 @@ class Program
 		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
 			{
-				List<ConnectionStat> currentData = await LoadConnectionData();
+				List<ConnectionStat> currentData = await LoadConnectionData(redisPrefix);
 				int elapsedMilliseconds = 0;
 
 				while (true)
@@ -134,7 +134,7 @@ class Program
 						AddHistory(TotalHistory, totalSum);
 
 						//currentData = LoadDummyData();
-						currentData = await LoadConnectionData();
+						currentData = await LoadConnectionData(redisPrefix);
 
 						// Apply sorting immediately after data load
 						if (sortKey == 'b')
@@ -379,7 +379,7 @@ class Program
 		history.Add(value);
 	}
 
-	private static async Task<List<ConnectionStat>> LoadConnectionData()
+	private static async Task<List<ConnectionStat>> LoadConnectionData(string RedisPrefix)
 	{
 		var server = _redis.GetServer(_redis.GetEndPoints().First());
 		var keys = server.Keys(pattern: $"{RedisPrefix}:req:total:*").ToArray();
