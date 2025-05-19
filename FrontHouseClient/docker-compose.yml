@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   fronthouse-client:
     image: registry.invalid/example/fronthouse-client
@@ -24,6 +22,7 @@ services:
     environment:
       BACKEND: http://fronthouse-owasp-backend:8081
       PORT: 8080
+      MANUAL_MODE: 1
     volumes:
       - fronthouse_owasp:/etc/modsecurity.d/owasp-crs
 
@@ -31,8 +30,7 @@ services:
     image: registry.invalid/example/fronthouse-test-api
     container_name: fronthouse-owasp-backend
     restart: unless-stopped
-    ports:
-      - "8081:8081"
+
 
 volumes:
   fronthouse_certs:

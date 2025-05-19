@@ -24,7 +24,12 @@ public static class BlacklistService
 		_blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
 		_hardBlockThreshold = EnvHelper.GetDouble("BLOCK_HARD_THRESHOLD", 0.2);
 
-		await RefreshRemoteBlacklistAsync();
+		try
+		{
+			await RefreshRemoteBlacklistAsync();
+		}
+		catch { }
+
 		StartAutoRefresh();
 		
 	}
