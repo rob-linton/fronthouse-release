@@ -400,11 +400,11 @@ class Program
 			string blockedKey = $"{redisPrefix}:req:blocked:{ip}";
 
 			var totalVal = await _db.StringGetAsync(totalKey);
-			var blockedVal = await _db.StringGetAsync(blockedKey);
 
-			// --- Default blocked to 0 if null or not a valid number ---
+			// Set blocked to 0 if the value is null or not a valid number
+			var blockedVal = await _db.StringGetAsync(blockedKey);
 			long blocked = 0;
-			if (blockedVal.HasValue && long.TryParse(blockedVal, out var b))
+			if (!blockedVal.IsNullOrEmpty && long.TryParse(blockedVal, out var b))
 				blocked = b;
 
 			if (long.TryParse(totalVal, out var total) && total > 0)
