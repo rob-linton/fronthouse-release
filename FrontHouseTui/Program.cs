@@ -271,9 +271,9 @@ class Program
 						{
 							table.AddRow(
 								item.Ip,
-								item.Total == 0 ? "" : item.Total.ToString(),
-								item.Blocked == 0 ? "" : item.Blocked.ToString(),
-								item.Credibility == 0 ? "" : item.Credibility.ToString("F2")
+								item.Ip == "" ? "" : item.Total.ToString(),
+								item.Ip == "" ? "" : item.Blocked.ToString(),
+								item.Ip == "" ? "" : item.Credibility.ToString("F2")
 							);
 
 							if (i == maxRows - 1) // Adjust for zero-based index
