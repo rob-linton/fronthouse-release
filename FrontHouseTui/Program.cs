@@ -269,11 +269,20 @@ class Program
 						int i = 0;
 						foreach (var item in currentData)
 						{
+							/*
 							table.AddRow(
 								item.Ip,
 								item.Ip == "" ? "" : item.Total.ToString(),
 								item.Ip == "" ? "" : item.Blocked.ToString(),
 								item.Ip == "" ? "" : item.Credibility.ToString("F2")
+							);
+							*/
+
+							table.AddRow(
+								item.Ip,
+								item.Ip == "" ? "" : "*",
+								item.Ip == "" ? "" : "*",
+								item.Ip == "" ? "" : "*"
 							);
 
 							if (i == maxRows - 1) // Adjust for zero-based index
@@ -355,7 +364,7 @@ class Program
 							.Where(stat => pagedIps.Contains(stat.Ip))
 							.ToList();
 
-						var rightPanel = new Panel(BuildDetailsTable(filteredData))
+						var rightPanel = new Panel(BuildDetailsTable(filteredData, sortKey, sortSymbol))
 							.Header("[bold yellow]Details[/]");
 
 						var bottomLayout = new Columns(dataPanel, rightPanel); // Use natural layout behavior to manage panel sizes
@@ -503,13 +512,13 @@ class Program
 	}
 
 	// Helper to build the details table for the right panel
-	private static Table BuildDetailsTable(List<ConnectionStat> data)
+	private static Table BuildDetailsTable(List<ConnectionStat> data, char sortKey, string sortSymbol)
 	{
 		var table = new Table()
 			.AddColumn("[bold]IP[/]")
-			.AddColumn("[bold]Total[/]")
-			.AddColumn("[bold]Blocked[/]")
-			.AddColumn("[bold]Credibility[/]")
+			.AddColumn($"[bold]Total{((sortKey == 's' || sortKey == 'S') ? " " + sortSymbol : "")}[/]")
+			.AddColumn($"[bold]Blocked{((sortKey == 'b' || sortKey == 'B') ? " " + sortSymbol : "")}[/]")
+			.AddColumn($"[bold]Credibility{((sortKey == 'c' || sortKey == 'C') ? " " + sortSymbol : "")}[/]")
 			.Border(TableBorder.Rounded)
 			.BorderColor(Color.Grey)
 			.Expand();
@@ -518,9 +527,9 @@ class Program
 		{
 			table.AddRow(
 				item.Ip,
-				item.Total == 0 ? "" : item.Total.ToString(),
-				item.Blocked == 0 ? "" : item.Blocked.ToString(),
-				item.Credibility == 0 ? "" : item.Credibility.ToString("F2")
+				item.Ip == "" ? "" : item.Total.ToString(),
+				item.Ip == "" ? "" : item.Blocked.ToString(),
+				item.Ip == "" ? "" : item.Credibility.ToString("F2")
 			);
 		}
 		return table;
