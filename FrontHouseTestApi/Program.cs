@@ -9,12 +9,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://0.0.0.0:8081");
 
 // Configure logging filters
-//builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
-//builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);
-//builder.Logging.AddFilter("Microsoft.Kestrel", LogLevel.Warning);
-//builder.Logging.AddFilter("Grpc", LogLevel.Warning);
-//builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
-//builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.Hosting.Lifetime", LogLevel.Warning);
+builder.Logging.AddFilter("Microsoft.Kestrel", LogLevel.Warning);
+builder.Logging.AddFilter("Grpc", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
 
 var app = builder.Build();
 
@@ -24,16 +24,16 @@ app.Map("{*url}", async context =>
 {
 	var path = context.Request.Path.ToString();
 
-	Console.WriteLine("=== Incoming Request ===");
-	Console.WriteLine("-------------------------------------------------");
-	Console.WriteLine($"{context.Request.Method} {path}");
-	Console.WriteLine("-------------------------------------------------");
+	//Console.WriteLine("=== Incoming Request ===");
+	//Console.WriteLine("-------------------------------------------------");
+	Console.WriteLine($"WAF PASS OK - {context.Request.Method} {path}");
+	//Console.WriteLine("-------------------------------------------------");
 
 	// Log headers
-	foreach (var header in context.Request.Headers)
-	{
-		Console.WriteLine($"{header.Key}: {header.Value}");
-	}
+	//foreach (var header in context.Request.Headers)
+	//{
+	//	Console.WriteLine($"{header.Key}: {header.Value}");
+	//}
 
 	// Log body if present
 /*
@@ -47,7 +47,7 @@ app.Map("{*url}", async context =>
 		Console.WriteLine(body);
 	}
 */
-	Console.WriteLine("========================");
+	//Console.WriteLine("========================");
 
 	if (path.StartsWith("/fronthouse-good-good-good-test"))
 	{
@@ -60,7 +60,7 @@ app.Map("{*url}", async context =>
 		}
 		catch (Exception ex)
 		{
-			Console.WriteLine($"Error adding headers: {ex.Message}");
+			//Console.WriteLine($"Error adding headers: {ex.Message}");
 		}
 
 		await context.Response.WriteAsync("OK GOOD");
