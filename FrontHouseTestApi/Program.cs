@@ -34,6 +34,7 @@ app.Map("{*url}", async context =>
 	}
 
 	// Log body if present
+/*
 	if (context.Request.ContentLength > 0)
 	{
 		context.Request.EnableBuffering();
@@ -43,7 +44,7 @@ app.Map("{*url}", async context =>
 		Console.WriteLine("Body:");
 		Console.WriteLine(body);
 	}
-
+*/
 	Console.WriteLine("========================");
 
 	if (path.StartsWith("/fronthouse-good-good-good-test"))
