@@ -287,6 +287,7 @@ class Program
 						var dataKeys = _redis.GetServer(_redis.GetEndPoints().First())
 							.Keys(pattern: $"{RedisPrefix}*", pageSize: 1000)
 							.Where(key => !key.ToString().StartsWith($"{RedisPrefix}:req"))
+							.OrderBy(key => IpToLong(key.ToString().Split(':').Last()))
 							.ToArray();
 
 						// Calculate available rows for paging based on actual console height and layout
@@ -468,6 +469,13 @@ class Program
 		}
 
 		return canvas;
+	}
+
+	static long IpToLong(string ip)
+	{
+		var parts = ip.Split('.');
+		if (parts.Length != 4) return 0;
+		return parts.Select(byte.Parse).Aggregate(0L, (acc, b) => (acc << 8) + b);
 	}
 
 	class ConnectionStat
