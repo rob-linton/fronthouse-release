@@ -75,7 +75,7 @@ class Program
 		await AnsiConsole.Live(new Panel("Initializing...").Expand())
 			.StartAsync(async ctx =>
 			{
-				List<ConnectionStat> currentData = await LoadConnectionData(redisPrefix);
+				List<ConnectionStat> currentData = await LoadConnectionData(RedisPrefix);
 				int elapsedMilliseconds = 0;
 
 				while (true)
@@ -134,7 +134,7 @@ class Program
 						AddHistory(TotalHistory, totalSum);
 
 						//currentData = LoadDummyData();
-						currentData = await LoadConnectionData(redisPrefix);
+						currentData = await LoadConnectionData(RedisPrefix);
 
 						// Apply sorting immediately after data load
 						if (sortKey == 'b')
@@ -290,7 +290,7 @@ class Program
 							.OrderBy(key => IpToLong(key.ToString().Split(':').Last()))
 							.ToArray();
 
-						// Calculate available rows for paging based on actual console height and layout
+						// --- Calculate available rows for paging based on actual console height and layout ---
 						int totalHeight = AnsiConsole.Console.Profile.Height;
 						int headerHeight = 6; // FigletText and padding (adjust as needed)
 						int footerHeight = 3; // Footer panel and padding (adjust as needed)
@@ -347,7 +347,16 @@ class Program
 							.Header("[bold yellow]Data[/]")
 							.Expand();
 
-						var rightPanel = new Panel(table)
+						// --- Filter details panel to only show IPs on the current data page ---
+						var pagedIps = pagedKeys
+							.Select(key => key.ToString().Split(':').Last())
+							.ToHashSet();
+
+						var filteredData = currentData
+							.Where(stat => pagedIps.Contains(stat.Ip))
+							.ToList();
+
+						var rightPanel = new Panel(BuildDetailsTable(filteredData))
 							.Header("[bold yellow]Details[/]");
 
 						var bottomLayout = new Columns(dataPanel, rightPanel); // Use natural layout behavior to manage panel sizes
@@ -379,24 +388,28 @@ class Program
 		history.Add(value);
 	}
 
-	private static async Task<List<ConnectionStat>> LoadConnectionData(string RedisPrefix)
+	private static async Task<List<ConnectionStat>> LoadConnectionData(string redisPrefix)
 	{
 		var server = _redis.GetServer(_redis.GetEndPoints().First());
-		var keys = server.Keys(pattern: $"{RedisPrefix}:req:total:*").ToArray();
+		var keys = server.Keys(pattern: $"{redisPrefix}:req:total:*").ToArray();
 
 		var stats = new List<ConnectionStat>();
 
 		foreach (var totalKey in keys)
 		{
 			string ip = totalKey.ToString().Split(':').Last();
-			string blockedKey = $"{RedisPrefix}:req:blocked:{ip}";
+			string blockedKey = $"{redisPrefix}:req:blocked:{ip}";
 
 			var totalVal = await _db.StringGetAsync(totalKey);
 			var blockedVal = await _db.StringGetAsync(blockedKey);
 
+			// --- Default blocked to 0 if null or not a valid number ---
+			long blocked = 0;
+			if (blockedVal.HasValue && long.TryParse(blockedVal, out var b))
+				blocked = b;
+
 			if (long.TryParse(totalVal, out var total) && total > 0)
 			{
-				long blocked = long.TryParse(blockedVal, out var b) ? b : 0;
 				double credibility = Math.Round((1.0 - (double)blocked / total) * 100, 0);
 				stats.Add(new ConnectionStat { Ip = ip, Total = total, Blocked = blocked, Credibility = credibility });
 			}
@@ -484,5 +497,29 @@ class Program
 		public long Total { get; set; }
 		public long Blocked { get; set; }
 		public double Credibility { get; set; }
+	}
+
+	// Helper to build the details table for the right panel
+	private static Table BuildDetailsTable(List<ConnectionStat> data)
+	{
+		var table = new Table()
+			.AddColumn("[bold]IP[/]")
+			.AddColumn("[bold]Total[/]")
+			.AddColumn("[bold]Blocked[/]")
+			.AddColumn("[bold]Credibility[/]")
+			.Border(TableBorder.Rounded)
+			.BorderColor(Color.Grey)
+			.Expand();
+
+		foreach (var item in data)
+		{
+			table.AddRow(
+				item.Ip,
+				item.Total == 0 ? "" : item.Total.ToString(),
+				item.Blocked == 0 ? "" : item.Blocked.ToString(),
+				item.Credibility == 0 ? "" : item.Credibility.ToString("F2")
+			);
+		}
+		return table;
 	}
 }
