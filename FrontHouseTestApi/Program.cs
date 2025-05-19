@@ -27,7 +27,7 @@ app.Map("{*url}", async context =>
 
 	//Console.WriteLine("=== Incoming Request ===");
 	//Console.WriteLine("-------------------------------------------------");
-	Console.WriteLine($"[WAF] PASS OK: {context.Request.Method} {path}?{query}");
+	Console.WriteLine($"*** => 🔒 [WAF] PASS OK: {context.Request.Method} {path}?{query}");
 	//Console.WriteLine("-------------------------------------------------");
 
 	// Log headers
