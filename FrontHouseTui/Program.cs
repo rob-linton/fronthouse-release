@@ -365,7 +365,7 @@ class Program
 							.Where(stat => pagedIps.Contains(stat.Ip))
 							.ToList();
 */
-						var rightPanel = new Panel(BuildDetailsTable(currentData, sortKey, sortSymbol))
+						var rightPanel = new Panel(BuildDetailsTable(currentData, sortKey, sortSymbol, dataPageSize))
 							.Header("[bold yellow]Details[/]");
 
 						var bottomLayout = new Columns(dataPanel, rightPanel); // Use natural layout behavior to manage panel sizes
@@ -513,7 +513,7 @@ class Program
 	}
 
 	// Helper to build the details table for the right panel
-	private static Table BuildDetailsTable(List<ConnectionStat> data, char sortKey, string sortSymbol)
+	private static Table BuildDetailsTable(List<ConnectionStat> data, char sortKey, string sortSymbol, int dataPageSize)
 	{
 		var table = new Table()
 			.AddColumn("[bold]IP[/]")
@@ -524,6 +524,7 @@ class Program
 			.BorderColor(Color.Grey)
 			.Expand();
 
+		int i = 0;
 		foreach (var item in data)
 		{
 			table.AddRow(
@@ -532,6 +533,11 @@ class Program
 				item.Ip == "" ? "" : item.Blocked.ToString(),
 				item.Ip == "" ? "" : item.Credibility.ToString("F2")
 			);
+			
+			if (i >= dataPageSize) // Limit to the number of rows per page
+				break;
+
+			i++;
 		}
 		return table;
 	}
