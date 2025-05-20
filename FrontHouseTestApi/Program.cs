@@ -27,7 +27,7 @@ app.Map("{*url}", async context =>
 
 	//Console.WriteLine("=== Incoming Request ===");
 	//Console.WriteLine("-------------------------------------------------");
-	Console.WriteLine($"*** => 🔒 [WAF] PASS OK: {context.Request.Method} {path}?{query}");
+	Console.WriteLine($"*** => 🔒 [WAF] PASS OK: {context.Request.Method} {path}{query}");
 	//Console.WriteLine("-------------------------------------------------");
 
 	// Log headers
@@ -59,7 +59,7 @@ app.Map("{*url}", async context =>
 			context.Response.Headers.Append("X-Header-1", "good1");
 			context.Response.Headers.Append("X-Header-2", "good2");
 		}
-		catch (Exception ex)
+		catch 
 		{
 			//Console.WriteLine($"Error adding headers: {ex.Message}");
 		}

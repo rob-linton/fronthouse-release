@@ -356,6 +356,7 @@ class Program
 							.Expand();
 
 						// --- Filter details panel to only show IPs on the current data page ---
+/*						
 						var pagedIps = pagedKeys
 							.Select(key => key.ToString().Split(':').Last())
 							.ToHashSet();
@@ -363,8 +364,8 @@ class Program
 						var filteredData = currentData
 							.Where(stat => pagedIps.Contains(stat.Ip))
 							.ToList();
-
-						var rightPanel = new Panel(BuildDetailsTable(filteredData, sortKey, sortSymbol))
+*/
+						var rightPanel = new Panel(BuildDetailsTable(currentData, sortKey, sortSymbol))
 							.Header("[bold yellow]Details[/]");
 
 						var bottomLayout = new Columns(dataPanel, rightPanel); // Use natural layout behavior to manage panel sizes
@@ -430,7 +431,7 @@ class Program
 		//return stats.OrderByDescending(s => s.Total).ToList();
 	}
 
-	private static List<ConnectionStat> LoadDummyData()
+	private static List<ConnectionStat> LoadDummyData(string dummy)
 	{
 		var random = new Random();
 		var dummyData = new List<ConnectionStat>();

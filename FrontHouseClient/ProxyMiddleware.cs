@@ -332,6 +332,7 @@ public class ProxyMiddleware
 			{
 				bodyStream.Position = 0;  // Reset position for the actual request
 			}
+			Console.WriteLine($"*** => ✅ [WAF] OK");
 		}
 
 		if (requestOK)
