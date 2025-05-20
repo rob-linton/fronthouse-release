@@ -12,6 +12,7 @@ services:
       - fronthouse_certs:/app/certs
       - fronthouse_redis:/app/redis
       - fronthouse_owasp:/app/owasp
+      - fronthouse_logs:/app/logs
 
   fronthouse-owasp:
     image: owasp/modsecurity-crs:nginx
@@ -23,16 +24,17 @@ services:
       BACKEND: http://fronthouse-client:8081
       PORT: 8080
       MANUAL_MODE: 1
+      MODSEC_AUDIT_STORAGE_DIR: /owasp-logs/transactions
+      MODSEC_AUDIT_LOG_FORMAT: JSON
+      MODSEC_AUDIT_LOG_TYPE: Concurrent 
+      MODSEC_AUDIT_ENGINE: RelevantOnly
+      MODSEC_AUDIT_LOG: /owasp-logs/audit.log
     volumes:
       - fronthouse_owasp:/etc/modsecurity.d/owasp-crs
-
-  fronthouse-owasp-backend:
-    image: registry.invalid/example/fronthouse-test-api
-    container_name: fronthouse-owasp-backend
-    restart: unless-stopped
-
+      - fronthouse_logs:/owasp-logs
 
 volumes:
   fronthouse_certs:
   fronthouse_redis:
   fronthouse_owasp:
+  fronthouse_logs:

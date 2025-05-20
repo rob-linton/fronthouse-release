@@ -4,6 +4,7 @@
 mkdir -p ./certs
 mkdir -p ./redis
 mkdir -p ./owasp
+mkdir -p ./logs
 
 # Copy existing certs if volume is empty
 if [ -z "$(ls -A ./certs)" ]; then
@@ -17,6 +18,14 @@ fi
 (
   while true; do
     chmod -R 777 ./owasp
+    sleep 30
+  done
+) &
+
+# === Start periodic permission fix ===
+(
+  while true; do
+    chmod -R 777 ./logs
     sleep 30
   done
 ) &
