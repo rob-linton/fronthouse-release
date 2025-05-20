@@ -365,7 +365,7 @@ class Program
 							.Where(stat => pagedIps.Contains(stat.Ip))
 							.ToList();
 */
-						var rightPanel = new Panel(BuildDetailsTable(currentData, sortKey, sortSymbol, dataPageSize))
+						var rightPanel = new Panel(BuildDetailsTable(currentData, sortKey, sortSymbol, dataPageSize - 4))
 							.Header("[bold yellow]Details[/]");
 
 						var bottomLayout = new Columns(dataPanel, rightPanel); // Use natural layout behavior to manage panel sizes
