@@ -345,8 +345,8 @@ public class ProxyMiddleware
 					Console.WriteLine($"Sending request to {targetUrl} with method {requestMessage.Method}");
 					responseMessage = await httpClient.SendAsync(requestMessage, HttpCompletionOption.ResponseHeadersRead);
 
-
-					if (responseMessage.IsSuccessStatusCode)
+					// check if it is a 200-299 or 302
+					if (responseMessage.IsSuccessStatusCode || ((int)responseMessage.StatusCode >= 300 && (int)responseMessage.StatusCode <= 399))
 					{
 						// Log success
 						Console.WriteLine($"*** => ℹ️ [Information] Request to {targetUrl} succeeded");
@@ -377,7 +377,7 @@ public class ProxyMiddleware
 		}
 
 		// If the response was successful, record it as a success
-		if (responseMessage.IsSuccessStatusCode)
+		if (responseMessage.IsSuccessStatusCode || ((int)responseMessage.StatusCode >= 300 && (int)responseMessage.StatusCode <= 399))
 		{
 			route.RecordSuccess();
 		}
