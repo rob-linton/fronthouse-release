@@ -10,12 +10,10 @@ namespace FrontHouse
 {
     public static class BedrockHelper
     {
-        public static async Task<string> GetLLMResponse(string prompt)
+        public static async Task<string> GetLLMResponse(IAmazonBedrockRuntime bedrock, string prompt)
         {
             try
             {
-                var region = Environment.GetEnvironmentVariable("GIT_AWS_REGION");
-                var bedrock = new AmazonBedrockRuntimeClient(Amazon.RegionEndpoint.GetBySystemName(region));
                 var bodyBytes = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new
                 {
                     prompt = prompt,

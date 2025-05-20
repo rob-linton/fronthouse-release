@@ -54,6 +54,25 @@ builder.Services.AddSingleton<IAmazonS3>(_ =>
 	return new AmazonS3Client(credentials, regionEndpoint);
 });
 
+// Register Amazon Bedrock client
+Console.WriteLine("🤖 Configuring Amazon Bedrock client with custom credentials...");
+builder.Services.AddSingleton<Amazon.BedrockRuntime.IAmazonBedrockRuntime>(_ =>
+{
+	var accessKey = Environment.GetEnvironmentVariable("GIT_AWS_ACCESS_KEY_ID");
+	var secretKey = Environment.GetEnvironmentVariable("GIT_AWS_SECRET_ACCESS_KEY");
+	var region = Environment.GetEnvironmentVariable("GIT_AWS_REGION");
+
+	if (string.IsNullOrWhiteSpace(accessKey) || string.IsNullOrWhiteSpace(secretKey) || string.IsNullOrWhiteSpace(region))
+	{
+		throw new InvalidOperationException("Missing AWS credentials or region in environment variables.");
+	}
+
+	var credentials = new Amazon.Runtime.BasicAWSCredentials(accessKey, secretKey);
+	var regionEndpoint = Amazon.RegionEndpoint.GetBySystemName(region);
+
+	return new Amazon.BedrockRuntime.AmazonBedrockRuntimeClient(credentials, regionEndpoint);
+});
+
 // Register HttpClient for Slack and Bedrock calls
 builder.Services.AddHttpClient();
 
@@ -512,6 +531,7 @@ app.MapGet("/blacklist/{key}", async (HttpContext context, string key) =>
 app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 {
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+	var bedrock = context.RequestServices.GetRequiredService<Amazon.BedrockRuntime.IAmazonBedrockRuntime>();
 	var authResult = await AuthHelper.ValidateApiRequest(context, s3);
 	if (!authResult.IsValid)
 	{
@@ -579,7 +599,7 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 	if (isFirst && !string.IsNullOrWhiteSpace(aiSlackWebhook))
 	{
 		string prompt = OwaspLogHelper.BuildLLMPrompt(logJson, body);
-		string llmResponse = await BedrockHelper.GetLLMResponse(prompt);
+		string llmResponse = await BedrockHelper.GetLLMResponse(bedrock, prompt);
 		await SlackHelper.SendSlackMessage(context, aiSlackWebhook, $"*AI Analysis for Rule {ruleId} on {uriPath}:*\n{llmResponse}");
 	}
 
