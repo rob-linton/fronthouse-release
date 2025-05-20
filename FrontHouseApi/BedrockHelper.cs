@@ -16,17 +16,18 @@ namespace FrontHouse
             {
                 var region = Environment.GetEnvironmentVariable("GIT_AWS_REGION");
                 var bedrock = new AmazonBedrockRuntimeClient(Amazon.RegionEndpoint.GetBySystemName(region));
+                var bodyBytes = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new
+                {
+                    prompt = prompt,
+                    max_tokens_to_sample = 512,
+                    temperature = 0.2
+                }));
                 var request = new InvokeModelRequest
                 {
                     ModelId = "anthropic.claude-v2",
                     ContentType = "application/json",
                     Accept = "application/json",
-                    Body = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(new
-                    {
-                        prompt = prompt,
-                        max_tokens_to_sample = 512,
-                        temperature = 0.2
-                    }))
+                    Body = new MemoryStream(bodyBytes)
                 };
                 var response = await bedrock.InvokeModelAsync(request);
                 var responseBody = await new StreamReader(response.Body).ReadToEndAsync();
