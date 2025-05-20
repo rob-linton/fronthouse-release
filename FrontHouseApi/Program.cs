@@ -577,7 +577,7 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 		await context.Response.WriteAsync("Could not load config.json for Slack webhooks.");
 		return;
 	}
-	var logSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "log");
+	var logSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "logs");
 	var aiSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "messages");
 
 	// Check if this is the first time for this ruleId+uriPath

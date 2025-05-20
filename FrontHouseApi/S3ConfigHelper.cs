@@ -29,7 +29,7 @@ namespace FrontHouse
         public static string? GetSlackWebhook(JObject config, string type)
         {
             // type: "log" or "messages"
-            return config["owasp"]?[type]?.ToString();
+            return config["slack"]?[type]?.ToString();
         }
     }
 } 
