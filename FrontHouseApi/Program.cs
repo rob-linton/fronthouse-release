@@ -9,6 +9,10 @@ using FrontHouse;
 using Amazon.S3;
 using Amazon.Extensions.NETCore.Setup;
 using FrontHouse.Common;
+using System.Net.Http;
+using Newtonsoft.Json.Linq;
+using Amazon.BedrockRuntime;
+using Amazon.BedrockRuntime.Model;
 
 // Print startup banner
 Console.WriteLine(@"
@@ -50,6 +54,8 @@ builder.Services.AddSingleton<IAmazonS3>(_ =>
 	return new AmazonS3Client(credentials, regionEndpoint);
 });
 
+// Register HttpClient for Slack and Bedrock calls
+builder.Services.AddHttpClient();
 
 var app = builder.Build();
 
@@ -501,6 +507,84 @@ app.MapGet("/blacklist/{key}", async (HttpContext context, string key) =>
 		context.Response.StatusCode = 500;
 		await context.Response.WriteAsync($"Error loading blacklist: {ex.Message}");
 	}
+});
+
+app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
+{
+	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+	var authResult = await AuthHelper.ValidateApiRequest(context, s3);
+	if (!authResult.IsValid)
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync(authResult.ErrorMessage!);
+		return;
+	}
+
+	string body;
+	using (var reader = new StreamReader(context.Request.Body))
+		body = await reader.ReadToEndAsync();
+
+	JObject logJson;
+	try { logJson = JObject.Parse(body); }
+	catch
+	{
+		context.Response.StatusCode = 400;
+		await context.Response.WriteAsync("Invalid JSON.");
+		return;
+	}
+
+	// Extract ruleId, uri path, and timestamp
+	var ruleId = OwaspLogHelper.ExtractRuleId(logJson);
+	var uriPath = OwaspLogHelper.ExtractUriPath(logJson);
+	var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1000; // microseconds
+
+	// Save JSON to S3
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+	var s3Folder = $"{key}/owasp/{ruleId}/{uriPath}";
+	var s3Key = $"{s3Folder}/{timestamp}.json";
+	await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
+	{
+		BucketName = bucketName,
+		Key = s3Key,
+		ContentBody = body
+	});
+
+	// Load config.json for Slack webhooks
+	var config = await S3ConfigHelper.LoadConfigJson(s3, bucketName, key);
+	if (config == null)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync("Could not load config.json for Slack webhooks.");
+		return;
+	}
+	var logSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "log");
+	var aiSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "messages");
+
+	// Check if this is the first time for this ruleId+uriPath
+	var listResp = await s3.ListObjectsV2Async(new Amazon.S3.Model.ListObjectsV2Request
+	{
+		BucketName = bucketName,
+		Prefix = s3Folder + "/"
+	});
+	bool isFirst = listResp.S3Objects.Count == 1; // Only this file
+
+	// Send log summary to Slack
+	if (!string.IsNullOrWhiteSpace(logSlackWebhook))
+	{
+		var summary = OwaspLogHelper.FormatLogSummary(logJson);
+		await SlackHelper.SendSlackMessage(context, logSlackWebhook, summary);
+	}
+
+	// If first time, call LLM and send to Slack
+	if (isFirst && !string.IsNullOrWhiteSpace(aiSlackWebhook))
+	{
+		string prompt = OwaspLogHelper.BuildLLMPrompt(logJson, body);
+		string llmResponse = await BedrockHelper.GetLLMResponse(prompt);
+		await SlackHelper.SendSlackMessage(context, aiSlackWebhook, $"*AI Analysis for Rule {ruleId} on {uriPath}:*\n{llmResponse}");
+	}
+
+	context.Response.StatusCode = 200;
+	await context.Response.WriteAsync("Log processed.");
 });
 
 app.Run();
