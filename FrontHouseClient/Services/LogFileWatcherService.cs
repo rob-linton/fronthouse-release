@@ -11,7 +11,7 @@ namespace FrontHouseClient.Services
 {
     public class LogFileWatcherService : BackgroundService
     {
-        private readonly string logsRoot = "/app/logs";
+        private readonly string logsRoot;
         private readonly string apiBaseUrl;
         private readonly string key;
         private readonly string token;
@@ -20,6 +20,7 @@ namespace FrontHouseClient.Services
         public LogFileWatcherService(IServiceProvider services, ILogger<LogFileWatcherService> logger)
         {
             this.logger = logger;
+            logsRoot = EnvHelper.Get("LOGS_ROOT", "/app/logs");
             apiBaseUrl = EnvHelper.Require("API_BASE_URL");
             key = EnvHelper.Require("KEY");
             token = EnvHelper.Require("TOKEN");
@@ -88,11 +89,9 @@ namespace FrontHouseClient.Services
                 httpClient.DefaultRequestHeaders.Add("X-API-TOKEN", token);
                 httpClient.DefaultRequestHeaders.Add("X-API-KEY", key);
 
-                using var content = new MultipartFormDataContent();
-                var fileContent = new StreamContent(File.OpenRead(filePath));
-                fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-                content.Add(fileContent, "file", Path.GetFileName(filePath));
-
+                var fileContentString = await File.ReadAllTextAsync(filePath);
+                using var content = new StringContent(fileContentString);
+                content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
                 var url = $"{apiBaseUrl}/owasp/log/{key}";
                 var response = await httpClient.PostAsync(url, content);
 

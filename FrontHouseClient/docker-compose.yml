@@ -24,14 +24,13 @@ services:
       BACKEND: http://fronthouse-client:8081
       PORT: 8080
       MANUAL_MODE: 1
-      MODSEC_AUDIT_STORAGE_DIR: /owasp-logs/transactions
+      MODSEC_AUDIT_STORAGE_DIR: /mnt/logs
       MODSEC_AUDIT_LOG_FORMAT: JSON
       MODSEC_AUDIT_LOG_TYPE: Concurrent 
       MODSEC_AUDIT_ENGINE: RelevantOnly
-      MODSEC_AUDIT_LOG: /owasp-logs/audit.log
     volumes:
       - fronthouse_owasp:/etc/modsecurity.d/owasp-crs
-      - fronthouse_logs:/owasp-logs
+      - fronthouse_logs:/mnt/logs
 
 volumes:
   fronthouse_certs:
