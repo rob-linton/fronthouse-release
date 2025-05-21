@@ -182,7 +182,7 @@ $@"*🚨 OWASP Log Alert for {key} 🚨*
                 var time = tx?["time"]?.ToString();
                 var uniqueId = tx?["transaction_id"]?.ToString();
                 var reqLine = req?["request_line"]?.ToString();
-                string method = null, path = null, httpVersion = null;
+                string? method = null, path = null, httpVersion = null;
                 if (!string.IsNullOrEmpty(reqLine))
                 {
                     var match = Regex.Match(reqLine, @"^(\S+)\s+(\S+)\s+HTTP\/([0-9.]+)");
@@ -194,11 +194,23 @@ $@"*🚨 OWASP Log Alert for {key} 🚨*
                     }
                 }
                 var respCode = resp?["status"]?.ToString();
-                var messages = audit?["messages"] as JArray ?? new JArray();
-                var producerArr = audit?["producer"] as JArray;
-                var modsec = producerArr != null && producerArr.Count > 0 ? producerArr[0]?.ToString() : null;
-                var crs = producerArr != null && producerArr.Count > 1 ? producerArr[1]?.ToString() : null;
-                var engine = audit?["engine_mode"]?.ToString();
+                JArray messages;
+                if (audit != null && audit["messages"] is JArray arr)
+                {
+                    messages = arr;
+                }
+                else if (audit != null && audit["messages"] != null)
+                {
+                    messages = audit["messages"].ToObject<JArray>() ?? new JArray();
+                }
+                else
+                {
+                    messages = new JArray();
+                }
+                var producerArr = audit != null ? audit["producer"] as JArray : null;
+                var modsec = (producerArr != null && producerArr.Count > 0) ? producerArr[0]?.ToString() : "(none)";
+                var crs = (producerArr != null && producerArr.Count > 1) ? producerArr[1]?.ToString() : "(none)";
+                var engine = audit != null ? audit["engine_mode"]?.ToString() : "(none)";
 
                 string FormatMessages(JArray? arr)
                 {
