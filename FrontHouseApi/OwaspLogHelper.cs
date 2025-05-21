@@ -201,7 +201,7 @@ $@"*🚨 OWASP Log Alert for {key} 🚨*
                 }
                 else if (audit != null && audit["messages"] != null)
                 {
-                    messages = audit["messages"].ToObject<JArray>() ?? new JArray();
+                    messages = audit["messages"]!.ToObject<JArray>() ?? new JArray();
                 }
                 else
                 {

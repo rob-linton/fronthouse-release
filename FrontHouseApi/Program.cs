@@ -530,98 +530,110 @@ app.MapGet("/blacklist/{key}", async (HttpContext context, string key) =>
 
 app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 {
-	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	var bedrock = context.RequestServices.GetRequiredService<Amazon.BedrockRuntime.IAmazonBedrockRuntime>();
-	var httpClientFactory = context.RequestServices.GetRequiredService<IHttpClientFactory>();
-	var httpClient = httpClientFactory.CreateClient();
-	var authResult = await AuthHelper.ValidateApiRequest(context, s3);
-	if (!authResult.IsValid)
+	try
 	{
-		context.Response.StatusCode = 403;
-		await context.Response.WriteAsync(authResult.ErrorMessage!);
-		return;
-	}
-
-	string body;
-	using (var reader = new StreamReader(context.Request.Body))
-		body = await reader.ReadToEndAsync();
-
-	JObject logJson;
-	try { logJson = JObject.Parse(body); }
-	catch
-	{
-		context.Response.StatusCode = 400;
-		await context.Response.WriteAsync("Invalid JSON.");
-		return;
-	}
-
-	// Respond immediately
-	context.Response.StatusCode = 202;
-	await context.Response.WriteAsync("Log accepted for processing.");
-
-	// Process in background
-	_ = Task.Run(async () =>
-	{
-		try
+		var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+		var bedrock = context.RequestServices.GetRequiredService<Amazon.BedrockRuntime.IAmazonBedrockRuntime>();
+		var httpClientFactory = context.RequestServices.GetRequiredService<IHttpClientFactory>();
+		var httpClient = httpClientFactory.CreateClient();
+		var authResult = await AuthHelper.ValidateApiRequest(context, s3);
+		if (!authResult.IsValid)
 		{
-			// Extract ruleId, uri path, and timestamp
-			var ruleId = OwaspLogHelper.ExtractRuleId(logJson);
-			var uriPath = OwaspLogHelper.ExtractUriPath(logJson);
-			var filename = OwaspLogHelper.ExtractFilename(logJson);
-			var lineNumber = OwaspLogHelper.ExtractLineNumber(logJson);
+			context.Response.StatusCode = 403;
+			await context.Response.WriteAsync(authResult.ErrorMessage!);
+			return;
+		}
 
-			var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1000; // microseconds
+		string body;
+		using (var reader = new StreamReader(context.Request.Body))
+			body = await reader.ReadToEndAsync();
 
-			// Save JSON to S3
-			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
-			var s3Folder = $"{key}/owasp/{ruleId}/{uriPath}";
-			var s3Key = $"{s3Folder}/{timestamp}.json";
-			await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
+		JObject logJson;
+		try { logJson = JObject.Parse(body); }
+		catch
+		{
+			context.Response.StatusCode = 400;
+			await context.Response.WriteAsync("Invalid JSON.");
+			return;
+		}
+
+		// Respond immediately
+		context.Response.StatusCode = 202;
+		await context.Response.WriteAsync("Log accepted for processing.");
+
+		// Process in background
+		_ = Task.Run(async () =>
+		{
+			try
 			{
-				BucketName = bucketName,
-				Key = s3Key,
-				ContentBody = body
-			});
+				// Extract ruleId, uri path, and timestamp
+				var ruleId = OwaspLogHelper.ExtractRuleId(logJson);
+				var uriPath = OwaspLogHelper.ExtractUriPath(logJson);
+				var filename = OwaspLogHelper.ExtractFilename(logJson);
+				var lineNumber = OwaspLogHelper.ExtractLineNumber(logJson);
 
-			// Load config.json for Slack webhooks
-			var config = await S3ConfigHelper.LoadConfigJson(s3, bucketName, key);
-			if (config == null) return;
-			var logSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "logs");
-			var aiSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "messages");
+				var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1000; // microseconds
 
-			// Check if this is the first time for this ruleId+uriPath
-			var listResp = await s3.ListObjectsV2Async(new Amazon.S3.Model.ListObjectsV2Request
-			{
-				BucketName = bucketName,
-				Prefix = s3Folder + "/"
-			});
-			bool isFirst = listResp.S3Objects.Count == 1; // Only this file
+				// Save JSON to S3
+				var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+				var s3Folder = $"{key}/owasp/{ruleId}/{uriPath}";
+				var s3Key = $"{s3Folder}/{timestamp}.json";
+				await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
+				{
+					BucketName = bucketName,
+					Key = s3Key,
+					ContentBody = body
+				});
 
-			// Send log summary to Slack
-			if (!string.IsNullOrWhiteSpace(logSlackWebhook))
-			{
-				var summary = OwaspLogHelper.FormatLogSummary(logJson, key);
-				await SlackHelper.SendSlackMessage(httpClient, logSlackWebhook, summary);
-			}
+				// Load config.json for Slack webhooks
+				var config = await S3ConfigHelper.LoadConfigJson(s3, bucketName, key);
+				if (config == null) return;
+				var logSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "logs");
+				var aiSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "messages");
 
-			// If first time, call LLM and send to Slack
-			if (isFirst && !string.IsNullOrWhiteSpace(aiSlackWebhook))
-			{
-				string prompt = OwaspLogHelper.BuildLLMPrompt(logJson, body);
-				string llmResponse = await BedrockHelper.GetLLMResponse(bedrock, prompt);
-				
-				string msg = $@"*🚨 AI Analysis for {key} - Rule {ruleId} on {uriPath} 🚨*
+				// Check if this is the first time for this ruleId+uriPath
+				var listResp = await s3.ListObjectsV2Async(new Amazon.S3.Model.ListObjectsV2Request
+				{
+					BucketName = bucketName,
+					Prefix = s3Folder + "/"
+				});
+				bool isFirst = listResp.S3Objects.Count == 1; // Only this file
+
+				// Send log summary to Slack
+				if (!string.IsNullOrWhiteSpace(logSlackWebhook))
+				{
+					var summary = OwaspLogHelper.FormatLogSummary(logJson, key);
+					await SlackHelper.SendSlackMessage(httpClient, logSlackWebhook, summary);
+				}
+
+				// If first time, call LLM and send to Slack
+				if (isFirst && !string.IsNullOrWhiteSpace(aiSlackWebhook))
+				{
+					string prompt = OwaspLogHelper.BuildLLMPrompt(logJson, body);
+					string llmResponse = await BedrockHelper.GetLLMResponse(bedrock, prompt);
+
+					string msg = $@"*🚨 AI Analysis for {key} - Rule {ruleId} on {uriPath} 🚨*
 *File:* {filename}
 *Line:* {lineNumber}
 
 {llmResponse}";
-				Console.WriteLine(msg);
-				
-				await SlackHelper.SendSlackMessage(httpClient, aiSlackWebhook, msg);
+					Console.WriteLine(msg);
+
+					await SlackHelper.SendSlackMessage(httpClient, aiSlackWebhook, msg);
+				}
 			}
-		}
-		catch { /* Swallow all exceptions in background task */ }
-	});
+			catch (Exception ex)
+			{
+				Console.WriteLine($"[OWASP LOG BACKGROUND ERROR] {ex}");
+			}
+		});
+	}
+	catch (Exception ex)
+	{
+		Console.WriteLine($"[OWASP LOG HANDLER ERROR] {ex}");
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync("Internal server error.");
+	}
 });
 
 app.Run();

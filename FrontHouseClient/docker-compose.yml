@@ -1,3 +1,5 @@
+version: '3.8'
+
 services:
   fronthouse-client:
     image: registry.invalid/example/fronthouse-client
@@ -33,12 +35,14 @@ services:
       - fronthouse_logs:/mnt/logs
     entrypoint: ["/bin/sh", "-c"]
     command: >
-      "nginx -g 'daemon off;' &
-      while true; do
-        sleep 120;
-        echo '[INFO] Reloading Nginx config...';
-        nginx -s reload;
-      done"
+      "(
+        while true; do
+          sleep 120;
+          echo '[INFO] Reloading Nginx config...';
+          nginx -s reload;
+        done
+      ) &
+      exec /docker-entrypoint.sh nginx -g 'daemon off;'"
 
 volumes:
   fronthouse_certs:
