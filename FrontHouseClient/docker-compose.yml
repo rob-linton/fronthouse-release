@@ -31,6 +31,14 @@ services:
     volumes:
       - fronthouse_owasp:/etc/modsecurity.d/owasp-crs
       - fronthouse_logs:/mnt/logs
+    entrypoint: ["/bin/sh", "-c"]
+    command: >
+      "nginx -g 'daemon off;' &
+      while true; do
+        sleep 120;
+        echo '[INFO] Reloading Nginx config...';
+        nginx -s reload;
+      done"
 
 volumes:
   fronthouse_certs:
