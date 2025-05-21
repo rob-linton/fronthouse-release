@@ -14,32 +14,30 @@ namespace FrontHouse
         {
             try
             {
-                var titanPayload = new
+                var mistralPayload = new
                 {
-                    inputText = prompt,
-                    textGenerationConfig = new
-                    {
-                        maxTokenCount = 8192,
-                        stopSequences = new string[] {},
-                        temperature = 0,
-                        topP = 1
-                    }
+                    prompt = $"<s>[INST] {prompt} [/INST]",
+                    max_tokens = 200,
+                    temperature = 0.5,
+                    top_p = 0.9,
+                    top_k = 50
                 };
-                var bodyBytes = System.Text.Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(titanPayload));
+                var bodyString = JsonConvert.SerializeObject(mistralPayload);
+                var bodyBytes = System.Text.Encoding.UTF8.GetBytes(bodyString);
                 var request = new InvokeModelRequest
                 {
-                    ModelId = "amazon.titan-text-express-v1",
+                    ModelId = "mistral.mistral-large-2402-v1:0",
                     ContentType = "application/json",
                     Accept = "application/json",
                     Body = new MemoryStream(bodyBytes)
                 };
                 var response = await bedrock.InvokeModelAsync(request);
                 var responseBody = await new StreamReader(response.Body).ReadToEndAsync();
-                // Titan returns {"results":[{"outputText":"..."}]} so extract outputText
+                // Mistral returns {"outputs":[{"text":"..."}]} or similar, so try to extract text
                 try
                 {
-                    var titanJson = JObject.Parse(responseBody);
-                    var outputText = titanJson["results"]?[0]?["outputText"]?.ToString();
+                    var mistralJson = JObject.Parse(responseBody);
+                    var outputText = mistralJson["outputs"]?[0]?["text"]?.ToString();
                     return outputText ?? responseBody;
                 }
                 catch

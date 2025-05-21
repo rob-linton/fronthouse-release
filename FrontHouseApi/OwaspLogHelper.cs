@@ -104,13 +104,13 @@ $@"*🚨 OWASP Log Alert for {key} 🚨*
         public static string BuildLLMPrompt(JObject log, string rawJson)
         {
             return @"You are a security analyst. The following input is a ModSecurity/OWASP log in JSON format. 
-Analyze it and return your response beautifully formatted for slack with the following sections:
+Analyze it and return your response beautifully formatted for slack with the following 6 sections:
 - Summary: a concise summary of the event that was triggered
 - Risk: a risk assessment (e.g., low/medium/high/critical) and why
-- Location: State the file name and the line number of the rule (contained in file:/etc/modsecurity.d/owasp-crs/rules/*.conf key in the JSON) and the lineNumber: key)
+- Location: State the file name and the line number of the rule (contained in file:/etc/modsecurity.d/owasp-crs/rules/*.conf key in the JSON) and the lineNumber: key in the JSON)
 - Rule: The rule ID that triggered the event
 - Recommendation: A recommendation on how to fix the issue
-- Additional Info: Any other relevant information
+- Additional Info: Any other relevant information. Use the owasp-crs ruleset as your reference
 
 Input JSON:
 " + rawJson;
