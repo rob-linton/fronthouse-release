@@ -566,7 +566,7 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 		{
 			// Extract ruleId, uri path, and timestamp
 			var ruleId = OwaspLogHelper.ExtractRuleId(logJson);
-			var uriPath = "/" + OwaspLogHelper.ExtractUriPath(logJson);
+			var uriPath = OwaspLogHelper.ExtractUriPath(logJson);
 			var filename = OwaspLogHelper.ExtractFilename(logJson);
 			var lineNumber = OwaspLogHelper.ExtractLineNumber(logJson);
 

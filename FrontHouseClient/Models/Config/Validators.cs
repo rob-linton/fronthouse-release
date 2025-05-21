@@ -253,14 +253,14 @@ public class RouteConfigValidator : AbstractValidator<RouteConfig>
 	}
 }
 
-public class SlackConfigValidator : AbstractValidator<SlackConfig>
+public class SlackConfigValidator : AbstractValidator<SlackConfig?>
 {
 	public SlackConfigValidator()
 	{
-		RuleFor(x => x.Logs)
+		RuleFor(x => x!.Logs)
 			.NotEmpty()
 			.WithMessage("Slack logs webhook is required");
-		RuleFor(x => x.Messages)
+		RuleFor(x => x!.Messages)
 			.NotEmpty()
 			.WithMessage("Slack messages webhook is required");
 	}

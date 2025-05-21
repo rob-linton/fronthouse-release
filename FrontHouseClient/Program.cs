@@ -82,6 +82,9 @@ try
 		options.Limits.MaxResponseBufferSize = 1048576; // 1 MB
 	});
 
+	// Register the log file watcher service
+	builder.Services.AddHostedService<FrontHouseClient.Services.LogFileWatcherService>();
+
 	var app = builder.Build();
 	
 	app.Use(async (context, next) =>
