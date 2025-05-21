@@ -591,7 +591,7 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 	// Send log summary to Slack
 	if (!string.IsNullOrWhiteSpace(logSlackWebhook))
 	{
-		var summary = OwaspLogHelper.FormatLogSummary(logJson);
+		var summary = OwaspLogHelper.FormatLogSummary(logJson, key);
 		await SlackHelper.SendSlackMessage(context, logSlackWebhook, summary);
 	}
 
