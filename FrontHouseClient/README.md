@@ -210,6 +210,10 @@ In **production mode**, the proxy evaluates each request against a set of escala
     "ConnectionString": "localhost:6379",
     "RateLimitPrefix": "ratelimit:"
   },
+  "Slack": {
+    "Logs": "SLACK WEB HOOK FOR LOGS",
+    "Messages": "SLACK WEB HOOK FOR AI MESSAGES"
+  },
   "Routes": [
     {
       "PathRegex": "^/api",

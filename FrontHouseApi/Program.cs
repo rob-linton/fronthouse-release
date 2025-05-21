@@ -566,7 +566,10 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 		{
 			// Extract ruleId, uri path, and timestamp
 			var ruleId = OwaspLogHelper.ExtractRuleId(logJson);
-			var uriPath = OwaspLogHelper.ExtractUriPath(logJson);
+			var uriPath = "/" + OwaspLogHelper.ExtractUriPath(logJson);
+			var filename = OwaspLogHelper.ExtractFilename(logJson);
+			var lineNumber = OwaspLogHelper.ExtractLineNumber(logJson);
+
 			var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1000; // microseconds
 
 			// Save JSON to S3
@@ -606,7 +609,15 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 			{
 				string prompt = OwaspLogHelper.BuildLLMPrompt(logJson, body);
 				string llmResponse = await BedrockHelper.GetLLMResponse(bedrock, prompt);
-				await SlackHelper.SendSlackMessage(httpClient, aiSlackWebhook, $"*AI Analysis for {key} - Rule {ruleId} on {uriPath}:*\n{llmResponse}");
+				
+				string msg = $@"*🚨 AI Analysis for {key} - Rule {ruleId} on {uriPath} 🚨*
+*File:* {filename}
+*Line:* {lineNumber}
+
+{llmResponse}";
+				Console.WriteLine(msg);
+				
+				await SlackHelper.SendSlackMessage(httpClient, aiSlackWebhook, msg);
 			}
 		}
 		catch { /* Swallow all exceptions in background task */ }

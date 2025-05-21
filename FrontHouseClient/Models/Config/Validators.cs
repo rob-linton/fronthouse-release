@@ -253,6 +253,19 @@ public class RouteConfigValidator : AbstractValidator<RouteConfig>
 	}
 }
 
+public class SlackConfigValidator : AbstractValidator<SlackConfig>
+{
+	public SlackConfigValidator()
+	{
+		RuleFor(x => x.Logs)
+			.NotEmpty()
+			.WithMessage("Slack logs webhook is required");
+		RuleFor(x => x.Messages)
+			.NotEmpty()
+			.WithMessage("Slack messages webhook is required");
+	}
+}
+
 public class AppConfigValidator : AbstractValidator<AppConfig>
 {
 	public AppConfigValidator()
@@ -297,6 +310,11 @@ public class AppConfigValidator : AbstractValidator<AppConfig>
 		RuleFor(x => x.ServerHeader)
 			.Must(header => string.IsNullOrEmpty(header) || !string.IsNullOrWhiteSpace(header))
 			.WithMessage("Server header must not be whitespace if provided");
+
+		RuleFor(x => x.Slack)
+			.NotNull()
+			.WithMessage("Slack section is required")
+			.SetValidator(new SlackConfigValidator());
 	}
 
 	private static bool HaveUniqueRoutePatterns(AppConfig config)

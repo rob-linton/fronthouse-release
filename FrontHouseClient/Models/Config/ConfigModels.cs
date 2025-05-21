@@ -64,6 +64,12 @@ public class RouteConfig
     public List<TargetConfig> Targets { get; set; } = new();
 }
 
+public class SlackConfig
+{
+    public string Logs { get; set; } = string.Empty;
+    public string Messages { get; set; } = string.Empty;
+}
+
 public class AppConfig
 {
     public ApiConfig Api { get; set; } = new();
@@ -77,4 +83,6 @@ public class AppConfig
     public string Mode { get; set; } = "training"; // Default to 'training'
 
     public string? ServerHeader { get; set; }
+
+    public SlackConfig? Slack { get; set; } // <-- Added for Slack webhooks
 } 

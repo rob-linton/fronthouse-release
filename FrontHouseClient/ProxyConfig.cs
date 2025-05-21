@@ -20,6 +20,7 @@ public class ProxyConfig : INotifyPropertyChanged
 	private TlsConfig _tls = null!;
 	private ApiConfig _api = null!;
 	private RedisConfig _redis = null!;
+	private SlackConfig? _slack;
 
 	public ProxyConfig()
 	{
@@ -94,6 +95,19 @@ public class ProxyConfig : INotifyPropertyChanged
 	public string? ServerHeader { get; set; }
 
 	public string? Comment { get; set; }
+
+	public SlackConfig? Slack
+	{
+		get => _slack;
+		set
+		{
+			if (_slack != value)
+			{
+				_slack = value;
+				OnPropertyChanged(nameof(Slack));
+			}
+		}
+	}
 
 	public static async Task<ProxyConfig> LoadAsync(string key, ILogger? logger = null)
 	{
