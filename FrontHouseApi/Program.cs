@@ -588,8 +588,8 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 				// Load config.json for Slack webhooks
 				var config = await S3ConfigHelper.LoadConfigJson(s3, bucketName, key);
 				if (config == null) return;
-				var logSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "logs");
-				var aiSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "messages");
+				var logSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "Logs");
+				var aiSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "Messages");
 
 				// Check if this is the first time for this ruleId+uriPath
 				var listResp = await s3.ListObjectsV2Async(new Amazon.S3.Model.ListObjectsV2Request
