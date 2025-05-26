@@ -1,5 +1,8 @@
 ﻿using Amazon.S3;
 using Amazon.Extensions.NETCore.Setup;
+using DotNetEnv;
+
+Env.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();

@@ -9,7 +9,7 @@ public class SlackSignatureVerifierMiddleware
 	public SlackSignatureVerifierMiddleware(RequestDelegate next, IConfiguration config)
 	{
 		_next = next;
-		_signingSecret = config["Slack:SigningSecret"] ?? throw new InvalidOperationException("Slack signing secret not configured");
+		_signingSecret = config["SLACK_SIGNING_SECRET"] ?? throw new InvalidOperationException("Slack signing secret not configured");
 	}
 
 	public async Task Invoke(HttpContext context)

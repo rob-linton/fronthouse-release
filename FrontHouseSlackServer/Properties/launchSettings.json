@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "FrontHouseSlackServer": {
+      "commandName": "Project",
+      "workingDirectory": "C:\\Users\\Developer\\SRC\\fronthouse\\FrontHouseSlackServer"
+    }
+  }
+}
