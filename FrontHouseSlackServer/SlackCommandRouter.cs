@@ -15,7 +15,7 @@ public class SlackCommandRouter : ControllerBase
 	private readonly IHttpClientFactory _httpClientFactory;
 	private readonly IConfiguration _config;
 	private readonly ILogger<SlackCommandRouter> _logger;
-	private readonly string _bucket;
+	private readonly string? _bucket;
 
 	public SlackCommandRouter(IAmazonS3 s3, IHttpClientFactory httpClientFactory, IConfiguration config, ILogger<SlackCommandRouter> logger)
 	{
@@ -24,26 +24,32 @@ public class SlackCommandRouter : ControllerBase
 		_config = config;
 		_logger = logger;
 		_bucket = config["AWS:BucketName"];
+		if (_bucket is null)
+			throw new InvalidOperationException("AWS:BucketName is not configured");
 	}
 
 	[HttpPost("command")]
 	public async Task<IActionResult> HandleSlashCommand([FromForm] SlackCommandPayload payload)
 	{
-		var parts = payload.Text?.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+		if (payload.Command == null)
+			return Ok("Missing command.");
+		if (payload.Text == null)
+			payload.Text = string.Empty;
+		var parts = payload.Text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
 		var command = payload.Command.TrimStart('/');
 
 		return command switch
 		{
 			"fh-link" => await HandleLink(payload),
 			"fh-unlink" => await HandleUnlink(payload),
-			"fh-mytenants" => await HandleListTenants(payload.UserId),
+			"fh-mytenants" => payload.UserId == null ? Ok("Missing user id.") : await HandleListTenants(payload.UserId),
 			"fh-ping" => await HandlePing(payload, parts),
 			"fh-block" => await HandleBlock(payload, parts),
 			"fh-unblock" => await HandleUnblock(payload, parts),
 			"fh-status" => await HandleStatus(payload, parts),
 			"fh-setchannel" => await HandleSetChannel(payload),
-			"fh-showchannels" => await HandleShowChannels(payload.UserId, parts),
-			"fh-tenantusers" => await HandleTenantUsers(payload.UserId, parts),
+			"fh-showchannels" => payload.UserId == null ? Ok("Missing user id.") : await HandleShowChannels(payload.UserId, parts),
+			"fh-tenantusers" => payload.UserId == null ? Ok("Missing user id.") : await HandleTenantUsers(payload.UserId, parts),
 			"fh-help" => await HandleHelp(payload),
 			_ => Ok("Unknown command.")
 		};
@@ -51,6 +57,8 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<IActionResult> HandleLink(SlackCommandPayload payload)
 	{
+		if (payload.Text == null)
+			return Ok("Usage: /fh-link <waf_key> <token>");
 		var parts = payload.Text.Split(' ', 2);
 		if (parts.Length != 2)
 			return Ok("Usage: /fh-link <waf_key> <token>");
@@ -83,10 +91,13 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<IActionResult> HandleUnlink(SlackCommandPayload payload)
 	{
+		if (payload.Text == null)
+			return Ok("Usage: /fh-unlink <waf_key>");
 		var key = payload.Text.Trim();
 		if (string.IsNullOrWhiteSpace(key))
 			return Ok("Usage: /fh-unlink <waf_key>");
-
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
 		var path = $"{key}/slack/{payload.UserId}";
 		try
 		{
@@ -107,6 +118,10 @@ public class SlackCommandRouter : ControllerBase
 	}
 	private async Task<IActionResult> HandlePing(SlackCommandPayload payload, string[] args)
 	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
 		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
 			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
 		if (key == null) return Ok();
@@ -125,6 +140,10 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<IActionResult> HandleBlock(SlackCommandPayload payload, string[] args)
 	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
 		if (args.Length < 1) return Ok("Usage: /fh-block <key>? <ip>");
 		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
 			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
@@ -143,6 +162,10 @@ public class SlackCommandRouter : ControllerBase
 	}
 	private async Task<IActionResult> HandleUnblock(SlackCommandPayload payload, string[] args)
 	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
 		if (args.Length < 1) return Ok("Usage: /fh-unblock <key>? <ip>");
 		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
 			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
@@ -160,10 +183,13 @@ public class SlackCommandRouter : ControllerBase
 	}
 	private async Task<IActionResult> HandleSetChannel(SlackCommandPayload payload)
 	{
+		if (payload.Text == null)
+			return Ok("Usage: /fh-setchannel <key> messages|logs");
 		var parts = payload.Text.Split(' ', 2);
 		if (parts.Length != 2)
 			return Ok("Usage: /fh-setchannel <key> messages|logs");
-
+		if (payload.ChannelId == null)
+			return Ok("Missing channel id.");
 		var key = parts[0];
 		var kind = parts[1].ToLower();
 		var channelId = payload.ChannelId;
@@ -203,6 +229,10 @@ public class SlackCommandRouter : ControllerBase
 	}
 	private async Task<IActionResult> HandleHelp(SlackCommandPayload payload)
 	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
 		var keys = await GetLinkedWafKeys(payload.UserId);
 		var tenantSummary = keys.Count switch
 		{
@@ -236,6 +266,8 @@ public class SlackCommandRouter : ControllerBase
 	}
 	private async Task<string?> GetTokenForSlackUser(string userId, string key)
 	{
+		if (userId == null)
+			return null;
 		try
 		{
 			await _s3.GetObjectMetadataAsync(_bucket, $"{key}/slack/{userId}");
@@ -248,6 +280,8 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<List<string>> GetLinkedWafKeys(string userId)
 	{
+		if (userId == null)
+			return new List<string>();
 		var list = await _s3.ListObjectsV2Async(new ListObjectsV2Request { BucketName = _bucket });
 		return list.S3Objects
 			.Select(o => Regex.Match(o.Key, $"^(?<key>[^/]+)/slack/{userId}$"))
@@ -259,6 +293,8 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<bool> IsValidWafKey(string key, string userId)
 	{
+		if (userId == null)
+			return false;
 		try
 		{
 			await _s3.GetObjectMetadataAsync(_bucket, $"{key}/slack/{userId}");
@@ -269,6 +305,11 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<string?> ResolveTenantKeyOrExplain(string userId, string[] args, Func<string, Task> fallback)
 	{
+		if (userId == null)
+		{
+			await fallback("Missing user id.");
+			return null;
+		}
 		if (args.Length > 0 && await IsValidWafKey(args[0], userId))
 			return args[0];
 
@@ -285,6 +326,8 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task PostSlackResponse(string url, object payload)
 	{
+		if (url == null)
+			return;
 		var json = JsonSerializer.Serialize(payload);
 		var content = new StringContent(json, Encoding.UTF8, "application/json");
 		await _httpClientFactory.CreateClient().PostAsync(url, content);
@@ -292,6 +335,8 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task PostToSlackChannel(string channelId, string text)
 	{
+		if (channelId == null)
+			return;
 		var payload = new { channel = channelId, text };
 		var request = new HttpRequestMessage(HttpMethod.Post, "https://slack.com/api/chat.postMessage");
 		request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _config["Slack:BotToken"]);
@@ -311,6 +356,10 @@ public class SlackCommandRouter : ControllerBase
 	}
 	private async Task<IActionResult> HandleStatus(SlackCommandPayload payload, string[] args)
 	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
 		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
 			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
 		if (key == null) return Ok();
