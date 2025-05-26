@@ -40,18 +40,18 @@ cd FrontHouseSlackServer
 ```
 
 ### 2. Configure Environment Variables
-Set the following environment variables (or use `appsettings.json`):
 
-- `AWS:BucketName` — Name of the S3 bucket to use
-- `Slack:SigningSecret` — Slack app signing secret
-- `Slack:BotToken` — Slack bot token for posting messages
+You can configure environment variables directly in your system, or by creating a `.env` file in the `FrontHouseSlackServer` directory. The application will read these settings at startup.
 
-Example `.env` file:
-```
-AWS__BucketName=your-s3-bucket
-SLACK_SigningSecret=your-slack-signing-secret
-SLACK_BotToken=REPLACE_WITH_LOCAL_SLACK_TOKEN
-```
+**Required environment variables:**
+
+- `GIT_AWS_ACCESS_KEY_ID` — Your AWS access key ID
+- `GIT_AWS_SECRET_ACCESS_KEY` — Your AWS secret access key
+- `GIT_AWS_REGION` — AWS region (e.g., `us-east-1`)
+- `GIT_MAIN_BUCKET_NAME` — Name of the S3 bucket to use for storing tokens, user links, and channel mappings
+- `SLACK_SIGNING_SECRET` — Slack app signing secret for verifying incoming requests
+- `SLACK_BOT_TOKEN` — Slack bot token for posting messages to channels
+
 
 ### 3. Build and Run
 ```sh
