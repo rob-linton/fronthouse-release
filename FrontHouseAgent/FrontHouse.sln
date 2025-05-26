@@ -43,6 +43,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseLetsEncrypt", "..
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseTui", "..\FrontHouseTui\FrontHouseTui.csproj", "{122A5D82-4AAD-4662-A266-9D67B49511BC}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FrontHouseSlackServer", "..\FrontHouseSlackServer\FrontHouseSlackServer.csproj", "{52F60349-D1FE-4FD0-B023-2B76377239CD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -89,6 +91,10 @@ Global
 		{122A5D82-4AAD-4662-A266-9D67B49511BC}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{122A5D82-4AAD-4662-A266-9D67B49511BC}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{122A5D82-4AAD-4662-A266-9D67B49511BC}.Release|Any CPU.Build.0 = Release|Any CPU
+		{52F60349-D1FE-4FD0-B023-2B76377239CD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{52F60349-D1FE-4FD0-B023-2B76377239CD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{52F60349-D1FE-4FD0-B023-2B76377239CD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{52F60349-D1FE-4FD0-B023-2B76377239CD}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
