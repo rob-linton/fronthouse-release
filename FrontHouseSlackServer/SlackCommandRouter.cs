@@ -23,9 +23,9 @@ public class SlackCommandRouter : ControllerBase
 		_httpClientFactory = httpClientFactory;
 		_config = config;
 		_logger = logger;
-		_bucket = config["AWS:BucketName"];
+		_bucket = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME");
 		if (_bucket is null)
-			throw new InvalidOperationException("AWS:BucketName is not configured");
+			throw new InvalidOperationException("GIT_MAIN_BUCKET_NAME is not configured");
 	}
 
 	[HttpPost("command")]
