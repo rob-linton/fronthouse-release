@@ -311,10 +311,12 @@ public class AppConfigValidator : AbstractValidator<AppConfig>
 			.Must(header => string.IsNullOrEmpty(header) || !string.IsNullOrWhiteSpace(header))
 			.WithMessage("Server header must not be whitespace if provided");
 
-		RuleFor(x => x.Slack)
-			.NotNull()
-			.WithMessage("Slack section is required")
-			.SetValidator(new SlackConfigValidator());
+		// Slack section is now optional; only validate if present
+		When(x => x.Slack != null, () =>
+		{
+			RuleFor(x => x.Slack)
+				.SetValidator(new SlackConfigValidator());
+		});
 	}
 
 	private static bool HaveUniqueRoutePatterns(AppConfig config)
