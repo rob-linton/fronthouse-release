@@ -33,6 +33,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Build", "Build", "{C8D926FC
 		..\build-fronthouse-honeypot.sh = ..\build-fronthouse-honeypot.sh
 		..\build-fronthouse-lets-encrypt.sh = ..\build-fronthouse-lets-encrypt.sh
 		..\build-fronthouse-processor.sh = ..\build-fronthouse-processor.sh
+		..\build-fronthouse-slack-server.sh = ..\build-fronthouse-slack-server.sh
 		..\build-fronthouse-test-api.sh = ..\build-fronthouse-test-api.sh
 		fix-net.bat = fix-net.bat
 	EndProjectSection
@@ -43,7 +44,7 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseLetsEncrypt", "..
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseTui", "..\FrontHouseTui\FrontHouseTui.csproj", "{122A5D82-4AAD-4662-A266-9D67B49511BC}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FrontHouseSlackServer", "..\FrontHouseSlackServer\FrontHouseSlackServer.csproj", "{52F60349-D1FE-4FD0-B023-2B76377239CD}"
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseSlackServer", "..\FrontHouseSlackServer\FrontHouseSlackServer.csproj", "{52F60349-D1FE-4FD0-B023-2B76377239CD}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

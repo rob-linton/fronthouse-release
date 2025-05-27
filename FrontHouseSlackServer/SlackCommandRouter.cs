@@ -16,6 +16,7 @@ public class SlackCommandRouter : ControllerBase
 	private readonly IConfiguration _config;
 	private readonly ILogger<SlackCommandRouter> _logger;
 	private readonly string? _bucket;
+	private readonly string _apiBaseUrl;
 
 	public SlackCommandRouter(IAmazonS3 s3, IHttpClientFactory httpClientFactory, IConfiguration config, ILogger<SlackCommandRouter> logger)
 	{
@@ -24,6 +25,7 @@ public class SlackCommandRouter : ControllerBase
 		_config = config;
 		_logger = logger;
 		_bucket = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME");
+		_apiBaseUrl = Environment.GetEnvironmentVariable("API_BASE_URL") ?? "https://api.example.invalid";
 		if (_bucket is null)
 			throw new InvalidOperationException("GIT_MAIN_BUCKET_NAME is not configured");
 	}
@@ -133,7 +135,7 @@ public class SlackCommandRouter : ControllerBase
 		client.DefaultRequestHeaders.Add("X-Key", key);
 		client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
 
-		var resp = await client.GetAsync("https://api.example.invalid/ping");
+		var resp = await client.GetAsync($"{_apiBaseUrl}/ping");
 		var body = await resp.Content.ReadAsStringAsync();
 		return Ok(body);
 	}
@@ -156,7 +158,7 @@ public class SlackCommandRouter : ControllerBase
 		client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
 
 		var content = new StringContent(JsonSerializer.Serialize(new { ip }), Encoding.UTF8, "application/json");
-		var resp = await client.PostAsync("https://api.example.invalid/block", content);
+		var resp = await client.PostAsync($"{_apiBaseUrl}/block", content);
 		var body = await resp.Content.ReadAsStringAsync();
 		return Ok(body);
 	}
@@ -177,7 +179,7 @@ public class SlackCommandRouter : ControllerBase
 		client.DefaultRequestHeaders.Add("X-Key", key);
 		client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
 
-		var resp = await client.DeleteAsync($"https://api.example.invalid/block/{ip}");
+		var resp = await client.DeleteAsync($"{_apiBaseUrl}/block/{ip}");
 		var body = await resp.Content.ReadAsStringAsync();
 		return Ok(body);
 	}
@@ -373,7 +375,7 @@ public class SlackCommandRouter : ControllerBase
 
 		try
 		{
-			var resp = await client.GetAsync("https://api.example.invalid/status");
+			var resp = await client.GetAsync($"{_apiBaseUrl}/status");
 			if (!resp.IsSuccessStatusCode)
 				return Ok("Status fetch failed.");
 

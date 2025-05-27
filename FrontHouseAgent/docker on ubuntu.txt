@@ -301,6 +301,20 @@ volumes:
 
 
 
+  PORTS (Prod/Dev)
+  -----
+
+  FrontHouse API:           5000        54354
+  FrontHouse Git Server:    5000        60603
+  FrontHouse Slack Server:  5000        5000
+  FrontHouse Processor:     -           -
+  FrontHouse Client:        80          80, 443
+  FrontHouse Honeypot:      5000        5000
+  FrontHouse Test Api:      8081        8081
+  FrontHouse Owasp CRS:     8080        8080
+ 
+  Redis: 6379
+  
 
 
 
