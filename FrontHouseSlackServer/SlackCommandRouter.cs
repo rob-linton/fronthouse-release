@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.AspNetCore.Mvc;
+using FrontHouse.Common;
 
 [ApiController]
 [Route("slack")]
@@ -446,11 +447,11 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<bool> PostToTenantChannel(string key, string kind, string text)
 	{
-		var (channelId, _) = await GetChannelForTenant(key, kind);
+		(string? channelId, string? _) = await SlackChannelHelper.GetChannelForTenant(_s3, _bucket, key, kind);
 		if (string.IsNullOrWhiteSpace(channelId))
 			return false; // Channel not set
 
-		await PostToSlackChannel(channelId, text);
+		await SlackChannelHelper.PostToSlackChannel(_httpClientFactory.CreateClient(), channelId, text, _config["Slack:BotToken"]);
 		return true;
 	}
 
