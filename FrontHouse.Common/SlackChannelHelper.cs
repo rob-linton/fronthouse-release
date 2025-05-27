@@ -43,7 +43,25 @@ namespace FrontHouse.Common
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", botToken);
             request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
             var response = await httpClient.SendAsync(request);
-            return response.IsSuccessStatusCode;
+
+            var responseContent = await response.Content.ReadAsStringAsync();
+            try
+            {
+                using var doc = JsonDocument.Parse(responseContent);
+                var root = doc.RootElement;
+                bool ok = root.GetProperty("ok").GetBoolean();
+                if (!ok)
+                {
+                    var error = root.TryGetProperty("error", out var errProp) ? errProp.GetString() : "unknown";
+                    Console.WriteLine($"Slack API error: {error}");
+                }
+                return ok;
+            }
+            catch
+            {
+                Console.WriteLine("Failed to parse Slack API response: " + responseContent);
+                return false;
+            }
         }
     }
 } 

@@ -5,3 +5,4 @@
 ./build-fronthouse-lets-encrypt.sh
 ./build-fronthouse-processor.sh
 ./build-fronthouse-test-api.sh
+./build-fronthouse-slack-server.sh

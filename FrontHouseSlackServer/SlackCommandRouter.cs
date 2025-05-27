@@ -213,7 +213,13 @@ public class SlackCommandRouter : ControllerBase
 		});
 
 		await PostToSlackChannel(channelId, $"This channel is now linked as the `{kind}` channel for WAF tenant `{key}`.");
-		return Ok($"Linked `{kind}` channel for `{key}`.");
+		return Ok(
+			$"✅ Linked `{kind}` channel for `{key}`.\n\n" +
+			$"*⚠️ IMPORTANT:*\n" +
+			$"To complete setup, you must invite the FrontHouse bot to this channel:\n" +
+			$"`/invite @FrontHouse`\n\n" +
+			$"The bot must be a member of this channel to post alerts here."
+		);
 	}
 	private async Task<IActionResult> HandleShowChannels(string userId, string[] args)
 	{

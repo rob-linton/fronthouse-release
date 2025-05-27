@@ -651,5 +651,104 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 	}
 });
 
+app.MapPost("/slack/send/{key}", async (HttpContext context, string key) =>
+{
+	try
+	{
+		// Auth (same as other endpoints)
+		if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
+		{
+			if (!AuthHelper.IsAdmin(context))
+			{
+				context.Response.StatusCode = 403;
+				await context.Response.WriteAsync("Admin token required.");
+				return;
+			}
+		}
+
+		// Parse body
+		string body;
+		using (var reader = new StreamReader(context.Request.Body))
+			body = await reader.ReadToEndAsync();
+
+		dynamic? postData;
+		try { postData = JObject.Parse(body); }
+		catch
+		{
+			context.Response.StatusCode = 400;
+			await context.Response.WriteAsync("Invalid JSON.");
+			return;
+		}
+
+		string? msg = postData?.msg;
+		string? logType = postData?.log;
+
+		if (string.IsNullOrWhiteSpace(msg) || string.IsNullOrWhiteSpace(logType))
+		{
+			context.Response.StatusCode = 400;
+			await context.Response.WriteAsync("Missing 'msg' or 'log' field.");
+			return;
+		}
+
+		// Only allow "logs" or "messages"
+		logType = logType.ToLowerInvariant();
+		if (logType != "logs" && logType != "messages")
+		{
+			context.Response.StatusCode = 400;
+			await context.Response.WriteAsync("Field 'log' must be either 'logs' or 'messages'.");
+			return;
+		}
+
+		var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+		var httpClientFactory = context.RequestServices.GetRequiredService<IHttpClientFactory>();
+		var httpClient = httpClientFactory.CreateClient();
+
+		var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+
+		// Load config
+		var config = await S3ConfigHelper.LoadConfigJson(s3, bucketName, key);
+		string? slackWebhook = null;
+		if (config != null)
+		{
+			slackWebhook = S3ConfigHelper.GetSlackWebhook(config, logType.Equals("logs") ? "Logs" : "Messages");
+		}
+
+		// Fallback to SlackChannelHelper if needed
+		if (string.IsNullOrWhiteSpace(slackWebhook))
+		{
+			var (channelId, _) = await SlackChannelHelper.GetChannelForTenant(s3, bucketName, key, logType.Equals("logs") ? "logs" : "messages");
+			if (!string.IsNullOrWhiteSpace(channelId))
+				slackWebhook = channelId;
+		}
+
+		if (string.IsNullOrWhiteSpace(slackWebhook))
+		{
+			context.Response.StatusCode = 500;
+			await context.Response.WriteAsync("No Slack webhook/channel found for this tenant.");
+			return;
+		}
+
+		var slackBotToken = Environment.GetEnvironmentVariable("SLACK_BOT_TOKEN");
+		if (string.IsNullOrWhiteSpace(slackBotToken))
+		{
+			context.Response.StatusCode = 500;
+			await context.Response.WriteAsync("SLACK_BOT_TOKEN is not configured.");
+			return;
+		}
+
+		
+		await SlackHelper.SendSlackMessage(httpClient, slackWebhook, msg, slackBotToken);
+
+		context.Response.StatusCode = 200;
+		await context.Response.WriteAsync("Message sent to Slack.");
+	}
+	catch (Exception ex)
+	{
+		Console.WriteLine($"[SLACK SEND ERROR] {ex}");
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync("Internal server error.");
+	}
+});
+
 app.Run();
 
