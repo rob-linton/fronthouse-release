@@ -19,4 +19,7 @@ public class SlackCommandPayload
 
 	[FromForm(Name = "response_url")]
 	public string? ResponseUrl { get; set; }
+
+	[FromForm(Name = "channel_name")]
+	public string? ChannelName { get; set; }
 }

@@ -192,18 +192,23 @@ public class SlackCommandRouter : ControllerBase
 			return Ok("Usage: /fh-setchannel <key> messages|logs");
 		if (payload.ChannelId == null)
 			return Ok("Missing channel id.");
+		if (payload.ChannelName == null)
+			return Ok("Missing channel name.");
 		var key = parts[0];
 		var kind = parts[1].ToLower();
 		var channelId = payload.ChannelId;
+		var channelName = payload.ChannelName;
 
 		if (kind != "messages" && kind != "logs")
 			return Ok("Second argument must be `messages` or `logs`.");
+
+		var channelInfo = JsonSerializer.Serialize(new { id = channelId, name = channelName });
 
 		await _s3.PutObjectAsync(new PutObjectRequest
 		{
 			BucketName = _bucket,
 			Key = $"{key}/channel-{kind}.txt",
-			ContentBody = channelId
+			ContentBody = channelInfo
 		});
 
 		await PostToSlackChannel(channelId, $"This channel is now linked as the `{kind}` channel for WAF tenant `{key}`.");
@@ -214,14 +219,22 @@ public class SlackCommandRouter : ControllerBase
 		var key = args.FirstOrDefault();
 		if (key == null) return Ok("Usage: /fh-showchannels <key>");
 
-		var messages = await GetChannelForTenant(key, "messages") ?? "(not set)";
-		var logs = await GetChannelForTenant(key, "logs") ?? "(not set)";
-		return Ok($"Channels for `{key}`:\n- Messages: `{messages}`\n- Logs: `{logs}`");
+		var (messagesId, messagesName) = await GetChannelForTenant(key, "messages");
+		var (logsId, logsName) = await GetChannelForTenant(key, "logs");
+
+		var messagesDisplay = messagesName ?? messagesId ?? "(not set)";
+		var logsDisplay = logsName ?? logsId ?? "(not set)";
+
+		return Ok($"Channels for `{key}`:\n- Messages: `{messagesDisplay}`\n- Logs: `{logsDisplay}`");
 	}
 	private async Task<IActionResult> HandleTenantUsers(string userId, string[] args)
 	{
 		var key = args.FirstOrDefault();
 		if (key == null) return Ok("Usage: /fh-tenantusers <key>");
+
+		var isLinked = await IsValidWafKey(key, userId);
+		if (!isLinked)
+			return Ok("You are not linked to this tenant.");
 
 		var result = await _s3.ListObjectsV2Async(new ListObjectsV2Request { BucketName = _bucket, Prefix = $"{key}/slack/" });
 		var users = result.S3Objects.Select(o => o.Key.Split('/').Last()).ToList();
@@ -250,7 +263,7 @@ public class SlackCommandRouter : ControllerBase
 			new { type = "section", text = new { type = "mrkdwn", text = "*:key: Tenant Access*\n`/fh-link <key> <token>` – Link yourself\n`/fh-unlink <key>` – Unlink\n`/fh-mytenants` – List tenants" } },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:computer: WAF Ops*\n`/fh-ping [key]` – Ping\n`/fh-status [key]` – Status\n`/fh-block [key] <ip>` – Block IP\n`/fh-unblock [key] <ip>` – Unblock IP" } },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:loudspeaker: Channels*\n`/fh-setchannel <key> messages|logs` – Link this channel\n`/fh-showchannels <key>` – Show linked channels" } },
-			new { type = "section", text = new { type = "mrkdwn", text = "*:lock: Admin*\n`/fh-tenantusers <key>` – List users (admin only)" } },
+			new { type = "section", text = new { type = "mrkdwn", text = "*:busts_in_silhouette: Users*\n`/fh-tenantusers <key>` – List users linked to a tenant" } },
 			new { type = "divider" },
 			new { type = "context", elements = new object[] {
 				new { type = "mrkdwn", text = tenantSummary },
@@ -346,15 +359,27 @@ public class SlackCommandRouter : ControllerBase
 		await _httpClientFactory.CreateClient().SendAsync(request);
 	}
 
-	private async Task<string?> GetChannelForTenant(string key, string kind)
+	private async Task<(string? id, string? name)> GetChannelForTenant(string key, string kind)
 	{
 		try
 		{
 			var obj = await _s3.GetObjectAsync(_bucket, $"{key}/channel-{kind}.txt");
 			using var reader = new StreamReader(obj.ResponseStream);
-			return await reader.ReadToEndAsync();
+			var content = await reader.ReadToEndAsync();
+			try
+			{
+				var json = JsonDocument.Parse(content).RootElement;
+				var id = json.GetProperty("id").GetString();
+				var name = json.GetProperty("name").GetString();
+				return (id, name);
+			}
+			catch
+			{
+				// fallback for legacy plain id
+				return (content, null);
+			}
 		}
-		catch { return null; }
+		catch { return (null, null); }
 	}
 	private async Task<IActionResult> HandleStatus(SlackCommandPayload payload, string[] args)
 	{
