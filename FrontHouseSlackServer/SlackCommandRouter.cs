@@ -230,7 +230,19 @@ public class SlackCommandRouter : ControllerBase
 	private async Task<IActionResult> HandleTenantUsers(string userId, string[] args)
 	{
 		var key = args.FirstOrDefault();
-		if (key == null) return Ok("Usage: /fh-tenantusers <key>");
+
+		if (string.IsNullOrWhiteSpace(key))
+		{
+			var keys = await GetLinkedWafKeys(userId);
+			if (keys.Count == 1)
+			{
+				key = keys[0];
+			}
+			else
+			{
+				return Ok("Usage: /fh-tenantusers <key>");
+			}
+		}
 
 		var isLinked = await IsValidWafKey(key, userId);
 		if (!isLinked)
@@ -395,8 +407,9 @@ public class SlackCommandRouter : ControllerBase
 		if (token == null) return Ok("Access denied.");
 
 		var client = _httpClientFactory.CreateClient();
-		client.DefaultRequestHeaders.Add("X-Key", key);
-		client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
+
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
 
 		try
 		{
@@ -429,6 +442,16 @@ public class SlackCommandRouter : ControllerBase
 			_logger.LogError(ex, "Failed to fetch WAF status");
 			return Ok("Status failed.");
 		}
+	}
+
+	private async Task<bool> PostToTenantChannel(string key, string kind, string text)
+	{
+		var (channelId, _) = await GetChannelForTenant(key, kind);
+		if (string.IsNullOrWhiteSpace(channelId))
+			return false; // Channel not set
+
+		await PostToSlackChannel(channelId, text);
+		return true;
 	}
 
 }
