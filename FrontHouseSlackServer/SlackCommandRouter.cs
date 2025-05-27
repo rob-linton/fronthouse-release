@@ -367,7 +367,7 @@ public class SlackCommandRouter : ControllerBase
 			return;
 		var payload = new { channel = channelId, text };
 		var request = new HttpRequestMessage(HttpMethod.Post, "https://slack.com/api/chat.postMessage");
-		request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _config["Slack:BotToken"]);
+		request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _config["SLACK_BOT_TOKEN"]);
 		request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 		await _httpClientFactory.CreateClient().SendAsync(request);
 	}
@@ -447,13 +447,13 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<bool> PostToTenantChannel(string key, string kind, string text)
 	{
-		if (_bucket == null || string.IsNullOrWhiteSpace(_config["Slack:BotToken"]))
+		if (_bucket == null || string.IsNullOrWhiteSpace(_config["SLACK_BOT_TOKEN"]))
 			return false;
 		(string? channelId, string? _) = await SlackChannelHelper.GetChannelForTenant(_s3, _bucket, key, kind);
 		if (string.IsNullOrWhiteSpace(channelId))
 			return false; // Channel not set
 
-		await SlackChannelHelper.PostToSlackChannel(_httpClientFactory.CreateClient(), channelId, text, _config["Slack:BotToken"]!);
+		await SlackChannelHelper.PostToSlackChannel(_httpClientFactory.CreateClient(), channelId, text, _config["SLACK_BOT_TOKEN"]!);
 		return true;
 	}
 

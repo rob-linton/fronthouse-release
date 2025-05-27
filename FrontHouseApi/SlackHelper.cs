@@ -1,15 +1,14 @@
 using System.Net.Http;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
+using FrontHouse.Common;
 
 namespace FrontHouse
 {
     public static class SlackHelper
     {
-        public static async Task SendSlackMessage(HttpClient http, string webhookUrl, string message)
+        public static async Task<bool> SendSlackMessage(HttpClient http, string channelId, string message, string botToken)
         {
-            var payload = new { text = message };
-            await http.PostAsync(webhookUrl, new StringContent(JsonConvert.SerializeObject(payload), System.Text.Encoding.UTF8, "application/json"));
+            return await SlackChannelHelper.PostToSlackChannel(http, channelId, message, botToken);
         }
     }
 } 

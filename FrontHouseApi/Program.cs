@@ -600,14 +600,15 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 				bool isFirst = listResp.S3Objects.Count == 1; // Only this file
 
 				// Send log summary to Slack
-				if (!string.IsNullOrWhiteSpace(logSlackWebhook))
+				var slackBotToken = Environment.GetEnvironmentVariable("SLACK_BOT_TOKEN");
+				if (!string.IsNullOrWhiteSpace(logSlackWebhook) && !string.IsNullOrWhiteSpace(slackBotToken))
 				{
 					var summary = OwaspLogHelper.FormatLogSummary(logJson, key);
-					await SlackHelper.SendSlackMessage(httpClient, logSlackWebhook, summary);
+					await SlackHelper.SendSlackMessage(httpClient, logSlackWebhook, summary, slackBotToken);
 				}
 
 				// If first time, call LLM and send to Slack
-				if (isFirst && !string.IsNullOrWhiteSpace(aiSlackWebhook))
+				if (isFirst && !string.IsNullOrWhiteSpace(aiSlackWebhook) && !string.IsNullOrWhiteSpace(slackBotToken))
 				{
 					string prompt = OwaspLogHelper.BuildLLMPrompt(logJson, body);
 					string llmResponse = await BedrockHelper.GetLLMResponse(bedrock, prompt);
@@ -619,7 +620,7 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 {llmResponse}";
 					Console.WriteLine(msg);
 
-					await SlackHelper.SendSlackMessage(httpClient, aiSlackWebhook, msg);
+					await SlackHelper.SendSlackMessage(httpClient, aiSlackWebhook, msg, slackBotToken);
 				}
 			}
 			catch (Exception ex)
