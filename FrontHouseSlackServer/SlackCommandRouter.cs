@@ -447,11 +447,13 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<bool> PostToTenantChannel(string key, string kind, string text)
 	{
+		if (_bucket == null || string.IsNullOrWhiteSpace(_config["Slack:BotToken"]))
+			return false;
 		(string? channelId, string? _) = await SlackChannelHelper.GetChannelForTenant(_s3, _bucket, key, kind);
 		if (string.IsNullOrWhiteSpace(channelId))
 			return false; // Channel not set
 
-		await SlackChannelHelper.PostToSlackChannel(_httpClientFactory.CreateClient(), channelId, text, _config["Slack:BotToken"]);
+		await SlackChannelHelper.PostToSlackChannel(_httpClientFactory.CreateClient(), channelId, text, _config["Slack:BotToken"]!);
 		return true;
 	}
 
