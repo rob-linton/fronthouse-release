@@ -591,6 +591,20 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 				var logSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "Logs");
 				var aiSlackWebhook = S3ConfigHelper.GetSlackWebhook(config, "Messages");
 
+				// If either webhook is missing or empty, fetch from SlackChannelHelper.GetChannelForTenant
+				if (string.IsNullOrWhiteSpace(logSlackWebhook))
+				{
+					var (logChannelId, _) = await SlackChannelHelper.GetChannelForTenant(s3, bucketName, key, "Logs");
+					if (!string.IsNullOrWhiteSpace(logChannelId))
+						logSlackWebhook = logChannelId;
+				}
+				if (string.IsNullOrWhiteSpace(aiSlackWebhook))
+				{
+					var (messageChannelId, _) = await SlackChannelHelper.GetChannelForTenant(s3, bucketName, key, "Messages");
+					if (!string.IsNullOrWhiteSpace(messageChannelId))
+						aiSlackWebhook = messageChannelId;
+				}
+
 				// Check if this is the first time for this ruleId+uriPath
 				var listResp = await s3.ListObjectsV2Async(new Amazon.S3.Model.ListObjectsV2Request
 				{
