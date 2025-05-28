@@ -7,6 +7,7 @@ public static class BlacklistService
 {
 	private static readonly HttpClient _httpClient = new();
 	private static readonly HashSet<string> _remoteBlacklist = new(StringComparer.OrdinalIgnoreCase);
+	private static readonly HashSet<string> _blockedIps = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(60);
 
 	private static string _key = string.Empty;
@@ -27,6 +28,7 @@ public static class BlacklistService
 		try
 		{
 			await RefreshRemoteBlacklistAsync();
+			await RefreshBlockedIpsAsync();
 		}
 		catch { }
 
@@ -44,6 +46,7 @@ public static class BlacklistService
 				try 
 				{ 
 					await RefreshRemoteBlacklistAsync();
+					await RefreshBlockedIpsAsync();
 					await MergeUserListsIntoRedisAsync();
 					consecutiveFailures = 0; // Reset on success
 				}
@@ -59,6 +62,130 @@ public static class BlacklistService
 				await Task.Delay(TimeSpan.FromSeconds(600));
 			}
 		});
+	}
+
+	// New method to block an IP address
+	public static async Task<bool> BlockIpAsync(string ip)
+	{
+		try
+		{
+			var apiUrl = EnvHelper.Get("API_BASE_URL", "https://api.example.invalid");
+			apiUrl = $"{apiUrl}/block";
+
+			var request = new HttpRequestMessage(HttpMethod.Post, apiUrl);
+			request.Headers.Add("X-Key", _key);
+			request.Headers.Add("Authorization", $"Bearer {_token}");
+
+			var payload = new { ip = ip };
+			request.Content = new StringContent(JsonConvert.SerializeObject(payload), System.Text.Encoding.UTF8, "application/json");
+
+			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+			var response = await _httpClient.SendAsync(request, cts.Token);
+
+			if (response.IsSuccessStatusCode)
+			{
+				lock (_blockedIps)
+				{
+					_blockedIps.Add(ip);
+				}
+				Console.WriteLine($"✅ [BlockIP] Successfully blocked IP: {ip}");
+				return true;
+			}
+
+			var errorContent = await response.Content.ReadAsStringAsync();
+			Console.WriteLine($"❌ [BlockIP] Failed to block IP {ip}: {response.StatusCode} - {errorContent}");
+			return false;
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"❌ [BlockIP] Error blocking IP {ip}: {ex.Message}");
+			return false;
+		}
+	}
+
+	// New method to unblock an IP address
+	public static async Task<bool> UnblockIpAsync(string ip)
+	{
+		try
+		{
+			var apiUrl = EnvHelper.Get("API_BASE_URL", "https://api.example.invalid");
+			apiUrl = $"{apiUrl}/block/{ip}";
+
+			var request = new HttpRequestMessage(HttpMethod.Delete, apiUrl);
+			request.Headers.Add("X-Key", _key);
+			request.Headers.Add("Authorization", $"Bearer {_token}");
+
+			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+			var response = await _httpClient.SendAsync(request, cts.Token);
+
+			if (response.IsSuccessStatusCode)
+			{
+				lock (_blockedIps)
+				{
+					_blockedIps.Remove(ip);
+				}
+				Console.WriteLine($"✅ [UnblockIP] Successfully unblocked IP: {ip}");
+				return true;
+			}
+
+			var errorContent = await response.Content.ReadAsStringAsync();
+			Console.WriteLine($"❌ [UnblockIP] Failed to unblock IP {ip}: {response.StatusCode} - {errorContent}");
+			return false;
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"❌ [UnblockIP] Error unblocking IP {ip}: {ex.Message}");
+			return false;
+		}
+	}
+
+	// New method to refresh blocked IPs from the API
+	private static async Task RefreshBlockedIpsAsync()
+	{
+		try
+		{
+			var apiUrl = EnvHelper.Get("API_BASE_URL", "https://api.example.invalid");
+			apiUrl = $"{apiUrl}/status";
+
+			var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
+			request.Headers.Add("X-API-Key", _key);
+			request.Headers.Add("X-API-Token", _token);
+
+			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+			var response = await _httpClient.SendAsync(request, cts.Token);
+
+			if (response.IsSuccessStatusCode)
+			{
+				var json = await response.Content.ReadAsStringAsync();
+				var status = JsonConvert.DeserializeObject<dynamic>(json);
+				
+				if (status?.blocked != null)
+				{
+					lock (_blockedIps)
+					{
+						_blockedIps.Clear();
+						foreach (string ip in status.blocked)
+						{
+							_blockedIps.Add(ip);
+						}
+					}
+					Console.WriteLine($"✔️ [Blocked IPs] Successfully loaded {_blockedIps.Count} blocked IPs");
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"⚠️ [Blocked IPs] Failed to refresh blocked IPs: {ex.Message}");
+		}
+	}
+
+	// Check if an IP is blocked
+	public static bool IsIpBlocked(string ip)
+	{
+		lock (_blockedIps)
+		{
+			return _blockedIps.Contains(ip);
+		}
 	}
 
 	private static async Task RefreshRemoteBlacklistAsync()
@@ -226,9 +353,14 @@ public static class BlacklistService
 	{
 		Console.WriteLine($"*** => ℹ️ [Information] {path} from {ip}");
 
-		var db = _redis.GetDatabase();
+		// First check if IP is explicitly blocked
+		if (IsIpBlocked(ip))
+		{
+			Console.WriteLine($"*** => ❌ [Decision] {ip} is in IP blacklist — blocking");
+			return BlockDecision.BlockDueToBlacklist;
+		}
 
-		
+		var db = _redis.GetDatabase();
 
 		string totalKey = $"{ClientPrefix}:req:total:{ip}";
 		string blockedKey = $"{ClientPrefix}:req:blocked:{ip}";
@@ -275,10 +407,18 @@ public static class BlacklistService
 			{
 				Console.WriteLine($"*** => ❌ [Decision] {ip} path in blacklisted URL — blocking, credibility ({credibility:P0})");
 				await UpdateLocalListsAsync(path, false);
+				
+				// Automatically block this IP for future requests
+				await BlockIpAsync(ip);
+				
 				return BlockDecision.BlockDueToBlacklist;
 			}
 
 			Console.WriteLine($"*** => ❌ [Decision] {ip} below hard threshold — clean URL — blocking (no penalty), credibility ({credibility:P0})");
+			
+			// Automatically block IPs with very low credibility
+			await BlockIpAsync(ip);
+			
 			return BlockDecision.BlockDueToCredibility;
 		}
 
