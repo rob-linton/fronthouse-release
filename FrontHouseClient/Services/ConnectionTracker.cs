@@ -61,9 +61,11 @@ namespace FrontHouseClient.Services
                 var path = context.Request.Path.ToString();
                 var method = context.Request.Method;
                 var statusCode = context.Response.StatusCode;
-                var wasBlocked = context.Items.ContainsKey("BlockedByBlacklist") && context.Items["BlockedByBlacklist"] is bool blocked && blocked;
-                var wasRateLimited = context.Items.ContainsKey("RateLimited") && context.Items["RateLimited"] is bool rateLimited && rateLimited;
-                var wasWafBlocked = context.Items.ContainsKey("WafBlocked") && context.Items["WafBlocked"] is bool wafBlocked && wafBlocked;
+                
+                // Use pattern matching to safely check and unbox values
+                var wasBlocked = context.Items.TryGetValue("BlockedByBlacklist", out var blockedValue) && blockedValue is bool b1 && b1;
+                var wasRateLimited = context.Items.TryGetValue("RateLimited", out var rateLimitedValue) && rateLimitedValue is bool b2 && b2;
+                var wasWafBlocked = context.Items.TryGetValue("WafBlocked", out var wafBlockedValue) && wafBlockedValue is bool b3 && b3;
 
                 // Update request counts
                 connectionInfo.TotalRequests++;
@@ -171,14 +173,29 @@ namespace FrontHouseClient.Services
         {
             var closedConnections = new List<ConnectionInfo>();
             var keysToRemove = new List<string>();
+            
+            // Count total closed connections for debugging
+            var totalClosed = _connections.Values.Count(c => !c.IsActive);
+            if (totalClosed > 0)
+            {
+                Console.WriteLine($"[ConnectionTracker] Checking {totalClosed} closed connections for removal eligibility");
+            }
 
             foreach (var kvp in _connections)
             {
-                if (!kvp.Value.IsActive && kvp.Value.DisconnectedAt.HasValue &&
-                    DateTime.UtcNow - kvp.Value.DisconnectedAt.Value > TimeSpan.FromMinutes(5))
+                if (!kvp.Value.IsActive && kvp.Value.DisconnectedAt.HasValue)
                 {
-                    closedConnections.Add(kvp.Value);
-                    keysToRemove.Add(kvp.Key);
+                    var timeSinceClosed = DateTime.UtcNow - kvp.Value.DisconnectedAt.Value;
+                    if (timeSinceClosed > TimeSpan.FromSeconds(10))  // Changed from 5 minutes to 10 seconds
+                    {
+                        closedConnections.Add(kvp.Value);
+                        keysToRemove.Add(kvp.Key);
+                        Console.WriteLine($"[ConnectionTracker]   Connection {kvp.Value.ClientIp} eligible for removal (closed {timeSinceClosed.TotalSeconds:F1}s ago)");
+                    }
+                    else
+                    {
+                        Console.WriteLine($"[ConnectionTracker]   Connection {kvp.Value.ClientIp} not yet eligible (closed {timeSinceClosed.TotalSeconds:F1}s ago, need 10s)");
+                    }
                 }
             }
 
