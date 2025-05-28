@@ -1392,8 +1392,12 @@ app.MapGet("/status", async (HttpContext context) =>
 		DateTime? lastPing = null;
 		if (requestLogs.Length > 0)
 		{
-			var lastLog = JsonConvert.DeserializeObject<dynamic>(requestLogs[0]);
-			lastPing = lastLog?.Time;
+			var logValue = requestLogs[0].ToString();
+			if (!string.IsNullOrEmpty(logValue))
+			{
+				var lastLog = JsonConvert.DeserializeObject<dynamic>(logValue);
+				lastPing = lastLog?.Time;
+			}
 		}
 
 		// Get recent events (last 10 blocked requests)

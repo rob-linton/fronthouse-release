@@ -61,9 +61,9 @@ namespace FrontHouseClient.Services
                 var path = context.Request.Path.ToString();
                 var method = context.Request.Method;
                 var statusCode = context.Response.StatusCode;
-                var wasBlocked = context.Items.ContainsKey("BlockedByBlacklist") && (bool)context.Items["BlockedByBlacklist"];
-                var wasRateLimited = context.Items.ContainsKey("RateLimited") && (bool)context.Items["RateLimited"];
-                var wasWafBlocked = context.Items.ContainsKey("WafBlocked") && (bool)context.Items["WafBlocked"];
+                var wasBlocked = context.Items.ContainsKey("BlockedByBlacklist") && context.Items["BlockedByBlacklist"] is bool blocked && blocked;
+                var wasRateLimited = context.Items.ContainsKey("RateLimited") && context.Items["RateLimited"] is bool rateLimited && rateLimited;
+                var wasWafBlocked = context.Items.ContainsKey("WafBlocked") && context.Items["WafBlocked"] is bool wafBlocked && wafBlocked;
 
                 // Update request counts
                 connectionInfo.TotalRequests++;
