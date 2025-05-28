@@ -2,15 +2,10 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using StackExchange.Redis;
 using Newtonsoft.Json;
 using System.Linq;
 using FrontHouse;
-using FrontHouse.Configuration;
-using FrontHouse.Middleware;
-using FrontHouse.Services;
-using FrontHouse.Helpers;
 using Amazon.S3;
 using Amazon.Extensions.NETCore.Setup;
 using FrontHouse.Common;
@@ -19,7 +14,6 @@ using Newtonsoft.Json.Linq;
 using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
 using System.IO.Compression;
-using Microsoft.Extensions.Logging;
 
 // Print startup banner
 Console.WriteLine(@"
@@ -33,108 +27,57 @@ Console.WriteLine(@"
 Console.WriteLine("📝 Loading environment variables...");
 Env.Load();
 
-// Validate configuration early
-Console.WriteLine("✅ Validating configuration...");
-try
-{
-	AppConfiguration.ValidateConfiguration();
-}
-catch (InvalidOperationException ex)
-{
-	Console.WriteLine($"❌ Configuration validation failed: {ex.Message}");
-	Environment.Exit(1);
-}
-
 var builder = WebApplication.CreateBuilder(args);
-
-// Configure logging
-builder.Logging.ClearProviders();
-builder.Logging.AddConsole();
-builder.Logging.AddDebug();
-builder.Logging.SetMinimumLevel(LogLevel.Information);
-
-// Add services
-builder.Services.AddControllers();
-builder.Services.AddHealthChecks()
-	.AddCheck("self", () => HealthCheckResult.Healthy())
-	.AddCheck("redis", () =>
-	{
-		try
-		{
-			using var scope = builder.Services.BuildServiceProvider().CreateScope();
-			var redis = scope.ServiceProvider.GetRequiredService<IConnectionMultiplexer>();
-			redis.GetDatabase().Ping();
-			return HealthCheckResult.Healthy();
-		}
-		catch
-		{
-			return HealthCheckResult.Unhealthy("Redis connection failed");
-		}
-	}, tags: new[] { "ready" });
-
-// Add background task service
-builder.Services.AddBackgroundTaskService();
-
-// Configure request size limits
-builder.Services.Configure<Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions>(options =>
-{
-	options.Limits.MaxRequestBodySize = 10 * 1024 * 1024; // 10MB
-});
 
 // Register Redis with custom connection options
 Console.WriteLine("🔌 Configuring Redis connection...");
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
-	RedisConnectionFactory.GetFromEnvironment(AppConfiguration.RedisConnection));
+	RedisConnectionFactory.GetFromEnvironment("REDIS_CONNECTION"));
 
 // Register Amazon S3 client
 Console.WriteLine("📦 Configuring Amazon S3 client...");
+Console.WriteLine("📦 Configuring Amazon S3 client with custom credentials...");
+
 builder.Services.AddSingleton<IAmazonS3>(_ =>
 {
-	var credentials = new Amazon.Runtime.BasicAWSCredentials(
-		AppConfiguration.AwsAccessKeyId, 
-		AppConfiguration.AwsSecretAccessKey);
-	var regionEndpoint = Amazon.RegionEndpoint.GetBySystemName(AppConfiguration.AwsRegion);
+	var accessKey = Environment.GetEnvironmentVariable("GIT_AWS_ACCESS_KEY_ID");
+	var secretKey = Environment.GetEnvironmentVariable("GIT_AWS_SECRET_ACCESS_KEY");
+	var region = Environment.GetEnvironmentVariable("GIT_AWS_REGION");
+
+	if (string.IsNullOrWhiteSpace(accessKey) || string.IsNullOrWhiteSpace(secretKey) || string.IsNullOrWhiteSpace(region))
+	{
+		throw new InvalidOperationException("Missing AWS credentials or region in environment variables.");
+	}
+
+	var credentials = new Amazon.Runtime.BasicAWSCredentials(accessKey, secretKey);
+	var regionEndpoint = Amazon.RegionEndpoint.GetBySystemName(region);
+
 	return new AmazonS3Client(credentials, regionEndpoint);
 });
 
 // Register Amazon Bedrock client
-Console.WriteLine("🤖 Configuring Amazon Bedrock client...");
-builder.Services.AddSingleton<IAmazonBedrockRuntime>(_ =>
+Console.WriteLine("🤖 Configuring Amazon Bedrock client with custom credentials...");
+builder.Services.AddSingleton<Amazon.BedrockRuntime.IAmazonBedrockRuntime>(_ =>
 {
-	var credentials = new Amazon.Runtime.BasicAWSCredentials(
-		AppConfiguration.AwsAccessKeyId, 
-		AppConfiguration.AwsSecretAccessKey);
-	var regionEndpoint = Amazon.RegionEndpoint.GetBySystemName(AppConfiguration.AwsRegion);
-	return new AmazonBedrockRuntimeClient(credentials, regionEndpoint);
+	var accessKey = Environment.GetEnvironmentVariable("GIT_AWS_ACCESS_KEY_ID");
+	var secretKey = Environment.GetEnvironmentVariable("GIT_AWS_SECRET_ACCESS_KEY");
+	var region = Environment.GetEnvironmentVariable("GIT_AWS_REGION");
+
+	if (string.IsNullOrWhiteSpace(accessKey) || string.IsNullOrWhiteSpace(secretKey) || string.IsNullOrWhiteSpace(region))
+	{
+		throw new InvalidOperationException("Missing AWS credentials or region in environment variables.");
+	}
+
+	var credentials = new Amazon.Runtime.BasicAWSCredentials(accessKey, secretKey);
+	var regionEndpoint = Amazon.RegionEndpoint.GetBySystemName(region);
+
+	return new Amazon.BedrockRuntime.AmazonBedrockRuntimeClient(credentials, regionEndpoint);
 });
 
 // Register HttpClient for Slack and Bedrock calls
 builder.Services.AddHttpClient();
 
 var app = builder.Build();
-
-// Configure the HTTP request pipeline
-if (app.Environment.IsDevelopment())
-{
-	app.UseDeveloperExceptionPage();
-}
-
-// Add global error handling middleware FIRST
-app.UseMiddleware<GlobalErrorHandlingMiddleware>();
-
-// Add rate limiting middleware
-app.UseMiddleware<RateLimitingMiddleware>(new RateLimitOptions 
-{ 
-	RequestsPerMinute = 60,
-	EnableKeyBasedLimiting = true 
-});
-
-// Add health checks
-app.MapHealthChecks("/health");
-app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
-{
-	Predicate = check => check.Tags.Contains("ready")
-});
 
 // Print listening information
 var urls = app.Urls.ToList();
@@ -211,13 +154,8 @@ app.Use(async (context, next) =>
 	var authResult = await AuthHelper.ValidateApiRequest(context, s3);
 	if (!authResult.IsValid)
 	{
-		var statusCode = 403;
-		if (authResult.ErrorMessage != null && authResult.ErrorMessage.Contains("Rate limit"))
-		{
-			statusCode = 429;
-		}
-		context.Response.StatusCode = statusCode;
-		await context.Response.WriteAsync(authResult.ErrorMessage ?? "Authentication failed");
+		context.Response.StatusCode = authResult.ErrorMessage!.Contains("Rate limit") ? 429 : 403;
+		await context.Response.WriteAsync(authResult.ErrorMessage!);
 		return;
 	}
 
@@ -252,7 +190,7 @@ app.MapMethods("/config/{key}", new[] { "GET", "POST" }, async (HttpContext cont
 
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
 
-	var bucketName = AppConfiguration.BucketName;
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 	var objectKey = $"{key}/config.json";
 
 	if (context.Request.Method == "GET")
@@ -326,7 +264,7 @@ app.MapMethods("/admin/token/{key}", new[] { "GET", "POST", "DELETE" }, async (H
 	}
 
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	var bucketName = AppConfiguration.BucketName;
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 	var objectKey = $"{key}/token.txt";
 
 	if (context.Request.Method == "GET")
@@ -408,16 +346,6 @@ app.MapMethods("/admin/token/{key}", new[] { "GET", "POST", "DELETE" }, async (H
 
 app.MapGet("/lookup/ips", async (HttpContext context) =>
 {
-	// Add authentication check
-	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	var authResult = await AuthHelper.ValidateApiRequest(context, s3);
-	if (!authResult.IsValid)
-	{
-		context.Response.StatusCode = 403;
-		await context.Response.WriteAsync(authResult.ErrorMessage ?? "Authentication required");
-		return;
-	}
-
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
 	var members = await db.SetMembersAsync("lookupIps");
@@ -430,16 +358,6 @@ app.MapGet("/lookup/ips", async (HttpContext context) =>
 
 app.MapGet("/lookup/urls", async (HttpContext context) =>
 {
-	// Add authentication check
-	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	var authResult = await AuthHelper.ValidateApiRequest(context, s3);
-	if (!authResult.IsValid)
-	{
-		context.Response.StatusCode = 403;
-		await context.Response.WriteAsync(authResult.ErrorMessage ?? "Authentication required");
-		return;
-	}
-
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
 	var members = await db.SetMembersAsync("lookupUrls");
@@ -504,7 +422,7 @@ app.MapGet("/owasp-crs/{key}/files", async (HttpContext context, string key) =>
 	}
 
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	var bucketName = AppConfiguration.BucketName;
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 	var prefix = $"{key}/owasp-crs/";
 
 	try
@@ -539,19 +457,8 @@ app.MapGet("/owasp-crs/{key}/files/{**filePath}", async (HttpContext context, st
 		return;
 	}
 
-	// Validate file path to prevent path traversal
-	if (!ValidationHelper.IsValidPath(filePath))
-	{
-		context.Response.StatusCode = 400;
-		await context.Response.WriteAsync("Invalid file path.");
-		return;
-	}
-
-	// Sanitize the path
-	filePath = ValidationHelper.SanitizePath(filePath);
-
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	var bucketName = AppConfiguration.BucketName;
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 	var objectKey = $"{key}/owasp-crs/{filePath}";
 
 	try
@@ -587,7 +494,7 @@ app.MapGet("/whitelist/{key}", async (HttpContext context, string key) =>
 	}
 
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	var bucketName = AppConfiguration.BucketName;
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 	var objectKey = $"{key}/whitelist.txt";
 
 	try
@@ -626,7 +533,7 @@ app.MapGet("/blacklist/{key}", async (HttpContext context, string key) =>
 	}
 
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	var bucketName = AppConfiguration.BucketName;
+	var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 	var objectKey = $"{key}/blacklist.txt";
 
 	try
@@ -688,9 +595,8 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 		context.Response.StatusCode = 202;
 		await context.Response.WriteAsync("Log accepted for processing.");
 
-		// Process in background using BackgroundTaskService
-		var backgroundTaskService = context.RequestServices.GetRequiredService<BackgroundTaskService>();
-		await backgroundTaskService.QueueBackgroundWorkItemAsync(async (cancellationToken) =>
+		// Process in background
+		_ = Task.Run(async () =>
 		{
 			try
 			{
@@ -703,7 +609,7 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 				var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() * 1000; // microseconds
 
 				// Save JSON to S3
-				var bucketName = AppConfiguration.BucketName;
+				var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 				var s3Folder = $"{key}/owasp/{ruleId}/{uriPath}";
 				var s3Key = $"{s3Folder}/{timestamp}.json";
 				await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
@@ -742,7 +648,7 @@ app.MapPost("/owasp/log/{key}", async (HttpContext context, string key) =>
 				bool isFirst = listResp.S3Objects.Count == 1; // Only this file
 
 				// Send log summary to Slack
-				var slackBotToken = AppConfiguration.SlackBotToken;
+				var slackBotToken = Environment.GetEnvironmentVariable("SLACK_BOT_TOKEN");
 				if (!string.IsNullOrWhiteSpace(logSlackWebhook) && !string.IsNullOrWhiteSpace(slackBotToken))
 				{
 					var summary = OwaspLogHelper.FormatLogSummary(logJson, key);
@@ -831,7 +737,7 @@ app.MapPost("/slack/send/{key}", async (HttpContext context, string key) =>
 		var httpClientFactory = context.RequestServices.GetRequiredService<IHttpClientFactory>();
 		var httpClient = httpClientFactory.CreateClient();
 
-		var bucketName = AppConfiguration.BucketName;
+		var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 
 		// Load config
 		var config = await S3ConfigHelper.LoadConfigJson(s3, bucketName, key);
@@ -856,7 +762,7 @@ app.MapPost("/slack/send/{key}", async (HttpContext context, string key) =>
 			return;
 		}
 
-		var slackBotToken = AppConfiguration.SlackBotToken;
+		var slackBotToken = Environment.GetEnvironmentVariable("SLACK_BOT_TOKEN");
 		if (string.IsNullOrWhiteSpace(slackBotToken))
 		{
 			context.Response.StatusCode = 500;
@@ -928,22 +834,6 @@ app.MapMethods("/data/{tag}/{key}", new[] { "GET", "POST" }, async (HttpContext 
 	{
 		try
 		{
-			// Validate request size
-			if (!ValidationHelper.IsValidJsonSize(context.Request.ContentLength ?? 0))
-			{
-				context.Response.StatusCode = 413; // Payload Too Large
-				await context.Response.WriteAsync("Request payload too large. Maximum size is 10MB.");
-				return;
-			}
-
-			// Validate tag format
-			if (!ValidationHelper.IsValidKey(tag))
-			{
-				context.Response.StatusCode = 400;
-				await context.Response.WriteAsync("Invalid tag format. Only alphanumeric characters, hyphens, and underscores are allowed.");
-				return;
-			}
-
 			string body;
 			using (var reader = new StreamReader(context.Request.Body))
 				body = await reader.ReadToEndAsync();
@@ -1425,7 +1315,7 @@ app.MapPost("/block", async (HttpContext context) =>
 		if (context.Request.Headers.TryGetValue("X-API-Key", out var key))
 		{
 			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-			var bucketName = AppConfiguration.BucketName;
+			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 			var objectKey = $"{key}/blacklist.txt";
 
 			// Get current blacklist
@@ -1486,7 +1376,7 @@ app.MapDelete("/block/{ip}", async (HttpContext context, string ip) =>
 		if (context.Request.Headers.TryGetValue("X-API-Key", out var key))
 		{
 			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-			var bucketName = AppConfiguration.BucketName;
+			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 			var objectKey = $"{key}/blacklist.txt";
 
 			// Get current blacklist
