@@ -45,6 +45,13 @@ namespace FrontHouseClient.Middleware
             var requestPath = context.Request.Path.ToString();
             var wasBlocked = false;
 
+            // Mark connection as closed when the response completes
+            context.Response.OnCompleted(() =>
+            {
+                _tracker.MarkConnectionClosed(connectionId);
+                return Task.CompletedTask;
+            });
+
             try
             {
                 await _next(context);

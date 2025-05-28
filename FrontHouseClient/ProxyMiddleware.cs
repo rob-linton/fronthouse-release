@@ -113,6 +113,13 @@ public class ProxyMiddleware
 		if (decision != BlockDecision.Allow)
 		{
 			bool penalize = decision == BlockDecision.BlockDueToBlacklist;
+			
+			// Add this line to set the context item
+			if (penalize)
+			{
+				context.Items["BlockedByBlacklist"] = true;
+			}
+			
 			await TrackIpAsync(ip, blocked: penalize);
 			context.Response.StatusCode = 403;
 			await context.Response.WriteAsync("Blocked");
@@ -333,6 +340,15 @@ public class ProxyMiddleware
 				bodyStream.Position = 0;  // Reset position for the actual request
 			}
 			Console.WriteLine($"*** => ✅ [WAF] OK");
+		}
+
+		// Add WAF blocking logic
+		if (!requestOK)
+		{
+			context.Response.Headers["X-ModSecurity-Block"] = "true";
+			context.Response.StatusCode = 403;
+			await context.Response.WriteAsync("Blocked by WAF");
+			return;
 		}
 
 		if (requestOK)

@@ -9,6 +9,7 @@ using Grpc.HealthCheck;
 using Grpc.Core;
 using FrontHouseClient.Services;
 using FrontHouseClient.Models.Config;
+using FrontHouseClient.Middleware;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading.Tasks;
 using FluentValidation.Results;
@@ -40,6 +41,13 @@ try
 	Helpers.CertLoader.LoadCertificate(proxyConfig);
 
 	var builder = WebApplication.CreateBuilder(args);
+
+	// Add HttpClient for ConnectionDataReporterService
+	builder.Services.AddHttpClient();
+	
+	// Add Connection Tracking services
+	builder.Services.AddSingleton<ConnectionTracker>();
+	builder.Services.AddHostedService<ConnectionDataReporterService>();
 
 	builder.Services.AddGrpc(options =>
 	{
@@ -103,6 +111,9 @@ try
 
 	app.UseRouting();
 	app.UseWebSockets();
+	
+	// Add connection tracking middleware BEFORE ProxyMiddleware
+	app.UseMiddleware<ConnectionTrackingMiddleware>();
 	app.UseMiddleware<ProxyMiddleware>();
 
 	app.MapControllers();
