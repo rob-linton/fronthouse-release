@@ -48,6 +48,7 @@ namespace FrontHouseClient.Services
                     ClientPort = connection.RemotePort,
                     UserAgent = request.Headers["User-Agent"].FirstOrDefault(),
                     ConnectedAt = DateTime.UtcNow,
+                    LastActivityAt = DateTime.UtcNow,
                     IsActive = true,
                     Protocol = request.Protocol,
                     TlsVersion = GetTlsVersion(context),
@@ -64,8 +65,15 @@ namespace FrontHouseClient.Services
             });
 
             // Update last activity time for existing sessions
-            connectionInfo.DisconnectedAt = null;  // Reset disconnected time since they're active
-            connectionInfo.IsActive = true;
+            connectionInfo.LastActivityAt = DateTime.UtcNow;
+            
+            // If session was marked inactive but is getting requests again, reactivate it
+            if (!connectionInfo.IsActive)
+            {
+                Console.WriteLine($"[ConnectionTracker] REACTIVATED SESSION: {clientIp} - Was inactive, now active again");
+                connectionInfo.IsActive = true;
+                connectionInfo.DisconnectedAt = null;
+            }
             
             return connectionInfo;
         }
@@ -75,8 +83,7 @@ namespace FrontHouseClient.Services
             if (_connections.TryGetValue(connectionId, out var connectionInfo))
             {
                 // Update last activity
-                connectionInfo.DisconnectedAt = null;  // Clear disconnected time
-                connectionInfo.IsActive = true;
+                connectionInfo.LastActivityAt = DateTime.UtcNow;
                 
                 var path = context.Request.Path.ToString();
                 var method = context.Request.Method;
@@ -233,6 +240,40 @@ namespace FrontHouseClient.Services
             }
 
             return closedConnections;
+        }
+
+        public void CheckAndCloseInactiveSessions()
+        {
+            var now = DateTime.UtcNow;
+            var inactiveThreshold = TimeSpan.FromMinutes(SESSION_TIMEOUT_MINUTES);
+            var sessionsMarkedInactive = 0;
+
+            foreach (var kvp in _connections)
+            {
+                if (kvp.Value.IsActive)
+                {
+                    var timeSinceLastActivity = now - kvp.Value.LastActivityAt;
+                    if (timeSinceLastActivity > inactiveThreshold)
+                    {
+                        // Mark session as inactive
+                        kvp.Value.IsActive = false;
+                        kvp.Value.DisconnectedAt = now;
+                        sessionsMarkedInactive++;
+                        
+                        var duration = (kvp.Value.DisconnectedAt.Value - kvp.Value.ConnectedAt).TotalMinutes;
+                        Console.WriteLine($"[ConnectionTracker] SESSION TIMEOUT: {kvp.Value.ClientIp} - No activity for {timeSinceLastActivity.TotalMinutes:F1} minutes");
+                        Console.WriteLine($"[ConnectionTracker]   Session duration: {duration:F1} minutes");
+                        Console.WriteLine($"[ConnectionTracker]   Total requests: {kvp.Value.TotalRequests}");
+                        Console.WriteLine($"[ConnectionTracker]   Final credibility: {kvp.Value.CredibilityScore:F1}%");
+                    }
+                }
+            }
+            
+            if (sessionsMarkedInactive > 0)
+            {
+                Console.WriteLine($"[ConnectionTracker] Marked {sessionsMarkedInactive} sessions as inactive due to timeout");
+                Console.WriteLine($"[ConnectionTracker]   Active sessions remaining: {_connections.Count(c => c.Value.IsActive)}");
+            }
         }
 
         private string? GetTlsVersion(HttpContext context)

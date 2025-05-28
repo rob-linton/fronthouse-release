@@ -21,6 +21,7 @@ namespace FrontHouseClient.Services
         // Connection Lifecycle
         public DateTime ConnectedAt { get; set; }
         public DateTime? DisconnectedAt { get; set; }
+        public DateTime LastActivityAt { get; set; }  // Track last request time
         public bool IsActive { get; set; }
         
         // Request Statistics

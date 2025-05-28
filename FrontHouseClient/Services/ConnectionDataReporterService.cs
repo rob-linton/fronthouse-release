@@ -49,37 +49,18 @@ namespace FrontHouseClient.Services
                 {
                     Console.WriteLine("[ConnectionDataReporter] Starting reporting cycle...");
                     
+                    // First, check for and mark inactive sessions
+                    _tracker.CheckAndCloseInactiveSessions();
+                    
                     // For HTTP, we should report all sessions that have had recent activity
                     // and clean up old sessions periodically
                     
                     // Get ALL connections (both active and recently closed)
                     var allConnections = _tracker.GetAllConnections();
-                    var now = DateTime.UtcNow;
                     
-                    // Split into active (recent activity) and inactive sessions
-                    var recentActivityThreshold = TimeSpan.FromMinutes(5);
-                    var activeConnections = new List<ConnectionInfo>();
-                    var inactiveConnections = new List<ConnectionInfo>();
-                    
-                    foreach (var conn in allConnections)
-                    {
-                        // Consider a session "active" if it has recent requests
-                        // Since HTTP connections are short-lived, we track by IP session
-                        if (conn.IsActive || (conn.DisconnectedAt == null))
-                        {
-                            activeConnections.Add(conn);
-                        }
-                        else if (conn.DisconnectedAt.HasValue && 
-                                 (now - conn.DisconnectedAt.Value) < recentActivityThreshold)
-                        {
-                            // Recently inactive - still report as active
-                            activeConnections.Add(conn);
-                        }
-                        else
-                        {
-                            inactiveConnections.Add(conn);
-                        }
-                    }
+                    // Since we now properly track active/inactive with timeout, just use IsActive
+                    var activeConnections = allConnections.Where(c => c.IsActive).ToList();
+                    var inactiveConnections = allConnections.Where(c => !c.IsActive).ToList();
                     
                     // Send active connections
                     if (activeConnections.Any())
