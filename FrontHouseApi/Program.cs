@@ -750,5 +750,68 @@ app.MapPost("/slack/send/{key}", async (HttpContext context, string key) =>
 	}
 });
 
+// Data Storage API
+app.MapMethods("/data/{tag}/{key}", new[] { "GET", "POST" }, async (HttpContext context, string tag, string key) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	var redisKey = $"{key}:data:{tag}";
+
+	if (context.Request.Method == "GET")
+	{
+		try
+		{
+			var value = await db.StringGetAsync(redisKey);
+			if (value.IsNullOrEmpty)
+			{
+				context.Response.StatusCode = 404;
+				await context.Response.WriteAsync("Data not found.");
+				return;
+			}
+
+			context.Response.ContentType = "application/json";
+			await context.Response.WriteAsync(value!);
+		}
+		catch (Exception ex)
+		{
+			context.Response.StatusCode = 500;
+			await context.Response.WriteAsync($"Error retrieving data: {ex.Message}");
+		}
+	}
+	else if (context.Request.Method == "POST")
+	{
+		try
+		{
+			string body;
+			using (var reader = new StreamReader(context.Request.Body))
+				body = await reader.ReadToEndAsync();
+
+			// Validate JSON
+			try
+			{
+				JObject.Parse(body);
+			}
+			catch
+			{
+				context.Response.StatusCode = 400;
+				await context.Response.WriteAsync("Invalid JSON payload.");
+				return;
+			}
+
+			// Store in Redis with 24-hour expiration
+			var expiry = TimeSpan.FromHours(24);
+			await db.StringSetAsync(redisKey, body, expiry);
+
+			context.Response.StatusCode = 201;
+			await context.Response.WriteAsync($"Data stored successfully. Key: {redisKey}");
+		}
+		catch (Exception ex)
+		{
+			context.Response.StatusCode = 500;
+			await context.Response.WriteAsync($"Error storing data: {ex.Message}");
+		}
+	}
+});
+
 app.Run();
 
