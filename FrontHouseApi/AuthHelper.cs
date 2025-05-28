@@ -5,6 +5,8 @@ using System;
 using System.IO;
 using System.Net;
 using System.Threading.Tasks;
+using StackExchange.Redis;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace FrontHouse
 {
@@ -28,6 +30,37 @@ namespace FrontHouse
 				return new AuthResult { IsValid = false, ErrorMessage = "API token or key is missing." };
 			}
 
+			// Try to get cached token from Redis first
+			var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+			var db = redis.GetDatabase();
+			var cacheKey = $"auth:token:{apiKey}";
+			
+			try
+			{
+				var cachedToken = await db.StringGetAsync(cacheKey);
+				if (!cachedToken.IsNullOrEmpty)
+				{
+					if (cachedToken == token.ToString())
+					{
+						return new AuthResult
+						{
+							IsValid = true,
+							Token = token,
+							Key = apiKey
+						};
+					}
+					else
+					{
+						return new AuthResult { IsValid = false, ErrorMessage = "Invalid API token for the given key." };
+					}
+				}
+			}
+			catch
+			{
+				// If Redis fails, continue with S3 lookup
+			}
+
+			// If not in cache, fetch from S3
 			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
 			var folder = apiKey.ToString(); // top-level folder in the bucket
 			var objectKey = $"{folder}/token.txt";
@@ -42,6 +75,16 @@ namespace FrontHouse
 
 				using var reader = new StreamReader(response.ResponseStream);
 				var storedToken = (await reader.ReadToEndAsync()).Trim();
+
+				// Cache the token in Redis with 5-minute TTL
+				try
+				{
+					await db.StringSetAsync(cacheKey, storedToken, TimeSpan.FromMinutes(5));
+				}
+				catch
+				{
+					// If Redis caching fails, continue without caching
+				}
 
 				if (storedToken != token.ToString())
 				{

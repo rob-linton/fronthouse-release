@@ -13,6 +13,7 @@ using System.Net.Http;
 using Newtonsoft.Json.Linq;
 using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
+using System.IO.Compression;
 
 // Print startup banner
 Console.WriteLine(@"
@@ -94,6 +95,39 @@ else
 }
 
 Console.WriteLine("✨ FrontHouse API is ready to accept requests\n");
+
+// Middleware to handle gzip-compressed requests
+app.Use(async (context, next) =>
+{
+	if (context.Request.Headers.ContentEncoding.Contains("gzip"))
+	{
+		context.Request.EnableBuffering();
+		var originalBody = context.Request.Body;
+		
+		try
+		{
+			using var decompressedStream = new MemoryStream();
+			using (var gzipStream = new GZipStream(originalBody, CompressionMode.Decompress))
+			{
+				await gzipStream.CopyToAsync(decompressedStream);
+			}
+			
+			decompressedStream.Position = 0;
+			context.Request.Body = decompressedStream;
+			context.Request.ContentLength = decompressedStream.Length;
+			
+			await next();
+		}
+		finally
+		{
+			context.Request.Body = originalBody;
+		}
+	}
+	else
+	{
+		await next();
+	}
+});
 
 // Middleware for S3 token auth + Redis logging
 app.Use(async (context, next) =>
@@ -753,11 +787,21 @@ app.MapPost("/slack/send/{key}", async (HttpContext context, string key) =>
 // Data Storage API
 app.MapMethods("/data/{tag}/{key}", new[] { "GET", "POST" }, async (HttpContext context, string tag, string key) =>
 {
-	// Check if the API key matches the key in the URL
-	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
+	// Use full authentication validation
+	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+	var authResult = await AuthHelper.ValidateApiRequest(context, s3);
+	if (!authResult.IsValid)
 	{
 		context.Response.StatusCode = 403;
-		await context.Response.WriteAsync("Invalid or missing API key.");
+		await context.Response.WriteAsync(authResult.ErrorMessage!);
+		return;
+	}
+
+	// Verify the API key matches the URL parameter
+	if (authResult.Key != key)
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("API key does not match the resource key.");
 		return;
 	}
 

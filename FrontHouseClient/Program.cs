@@ -35,15 +35,19 @@ try
 	//Console.WriteLine("Configuration:");
 	//Console.WriteLine(JsonConvert.SerializeObject(proxyConfig, Formatting.Indented));
 
-	await BlacklistService.InitAsync();
+	// Move BlacklistService init after app build
 	ProxyConfig.WatchConfigFromApi(key);
 	ProxyConfig.StartHealthChecks();
 	Helpers.CertLoader.LoadCertificate(proxyConfig);
 
 	var builder = WebApplication.CreateBuilder(args);
 
-	// Add HttpClient for ConnectionDataReporterService
+	// Add HttpClient for ConnectionDataReporterService and BlacklistService
 	builder.Services.AddHttpClient();
+	builder.Services.AddHttpClient("blacklist", client =>
+	{
+		client.Timeout = TimeSpan.FromSeconds(10);
+	});
 	
 	// Add Connection Tracking services
 	builder.Services.AddSingleton<ConnectionTracker>();
@@ -94,6 +98,9 @@ try
 	builder.Services.AddHostedService<FrontHouseClient.Services.LogFileWatcherService>();
 
 	var app = builder.Build();
+	
+	// Initialize BlacklistService with IServiceProvider
+	await BlacklistService.InitAsync(app.Services);
 	
 	app.Use(async (context, next) =>
 	{

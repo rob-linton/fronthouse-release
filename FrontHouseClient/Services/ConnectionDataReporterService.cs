@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json;
+using System.IO.Compression;
 
 namespace FrontHouseClient.Services
 {
@@ -19,6 +20,7 @@ namespace FrontHouseClient.Services
         private readonly string _apiKey;
         private readonly string _apiBaseUrl;
         private readonly string _token;
+        private int _consecutiveFailures = 0;
 
         public ConnectionDataReporterService(
             ConnectionTracker tracker,
@@ -81,6 +83,9 @@ namespace FrontHouseClient.Services
                         await SendConnectionBatch(closedConnections, "connections-closed", stoppingToken);
                     }
 
+                    // Reset consecutive failures on successful cycle
+                    _consecutiveFailures = 0;
+                    
                     Console.WriteLine("[ConnectionDataReporter] Reporting cycle complete. Waiting 30 seconds...");
                     await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
                 }
@@ -92,11 +97,15 @@ namespace FrontHouseClient.Services
                 }
                 catch (Exception ex)
                 {
+                    _consecutiveFailures++;
+                    var backoffSeconds = Math.Min(Math.Pow(2, _consecutiveFailures) * 10, 300); // Exponential backoff, max 5 minutes
+                    
                     Console.WriteLine($"[ConnectionDataReporter] ERROR in reporting cycle: {ex.Message}");
+                    Console.WriteLine($"[ConnectionDataReporter] Consecutive failures: {_consecutiveFailures}");
                     _logger.LogError(ex, "Error in connection data reporter");
                     
-                    Console.WriteLine("[ConnectionDataReporter] Waiting 60 seconds before retry...");
-                    await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken);
+                    Console.WriteLine($"[ConnectionDataReporter] Waiting {backoffSeconds} seconds before retry...");
+                    await Task.Delay(TimeSpan.FromSeconds(backoffSeconds), stoppingToken);
                 }
             }
 
@@ -106,98 +115,160 @@ namespace FrontHouseClient.Services
 
         private async Task SendConnectionBatch(IEnumerable<ConnectionInfo> connections, string tag, CancellationToken cancellationToken)
         {
-            try
+            var correlationId = Guid.NewGuid().ToString();
+            var retryCount = 0;
+            const int maxRetries = 3;
+            
+            while (retryCount < maxRetries)
             {
-                var connectionList = connections.ToList();
-                Console.WriteLine($"[ConnectionDataReporter] Preparing to send {connectionList.Count} {tag} connections");
-                
-                var client = _httpClientFactory.CreateClient();
-                client.DefaultRequestHeaders.Add("X-API-Key", _apiKey);
-                client.DefaultRequestHeaders.Add("X-API-Token", _token);
-
-                var payload = new
+                try
                 {
-                    timestamp = DateTime.UtcNow,
-                    serverInfo = new
-                    {
-                        hostname = Environment.MachineName,
-                        version = VersionInfo.Version
-                    },
-                    connections = connectionList.Select(c => new
-                    {
-                        id = c.ConnectionId,
-                        ip = c.ClientIp,
-                        port = c.ClientPort,
-                        userAgent = c.UserAgent,
-                        credibility = Math.Round(c.CredibilityScore, 2),
-                        totalRequests = c.TotalRequests,
-                        blockedRequests = c.BlockedRequests,
-                        allowedRequests = c.AllowedRequests,
-                        failedRequests = c.FailedRequests,
-                        blacklistHits = c.BlacklistHits,
-                        rateLimitHits = c.RateLimitHits,
-                        modSecurityBlocks = c.ModSecurityBlocks,
-                        active = c.IsActive,
-                        connectedAt = c.ConnectedAt,
-                        disconnectedAt = c.DisconnectedAt,
-                        duration = (c.DisconnectedAt ?? DateTime.UtcNow) - c.ConnectedAt,
-                        bytesReceived = c.BytesReceived,
-                        bytesSent = c.BytesSent,
-                        protocol = c.Protocol,
-                        tlsVersion = c.TlsVersion,
-                        tlsCipherSuite = c.TlsCipherSuite,
-                        requestedPaths = c.RequestedPaths.Take(20), // Limit to top 20 paths
-                        statusCodeCounts = c.StatusCodeCounts,
-                        country = c.Country,
-                        city = c.City,
-                        asn = c.ASN
-                    }).ToList()
-                };
-
-                // Log sample connection data
-                var sampleConnection = connectionList.FirstOrDefault();
-                if (sampleConnection != null)
-                {
-                    Console.WriteLine($"[ConnectionDataReporter] Sample connection: {sampleConnection.ClientIp} - " +
-                                    $"Requests: {sampleConnection.TotalRequests}, Credibility: {sampleConnection.CredibilityScore:F1}%");
-                }
-
-                var json = JsonConvert.SerializeObject(payload);
-                var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-                var url = $"{_apiBaseUrl}/data/{tag}/{_apiKey}";
-                
-                Console.WriteLine($"[ConnectionDataReporter] Sending POST request to: {url}");
-                Console.WriteLine($"[ConnectionDataReporter] Payload size: {json.Length} bytes");
-
-                var response = await client.PostAsync(url, content, cancellationToken);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    Console.WriteLine($"[ConnectionDataReporter] ✓ Successfully sent {connectionList.Count} {tag} to API (Status: {response.StatusCode})");
-                    _logger.LogDebug($"Successfully sent {connectionList.Count} {tag} to API");
-                }
-                else
-                {
-                    var responseBody = await response.Content.ReadAsStringAsync();
-                    Console.WriteLine($"[ConnectionDataReporter] ✗ Failed to send data - Status: {response.StatusCode}");
-                    Console.WriteLine($"[ConnectionDataReporter]   Response: {responseBody}");
-                    _logger.LogWarning($"Failed to send connection data: {response.StatusCode} - {responseBody}");
+                    var connectionList = connections.ToList();
+                    Console.WriteLine($"[ConnectionDataReporter] Preparing to send {connectionList.Count} {tag} connections (CorrelationId: {correlationId})");
                     
-                    // Log specific error for authentication issues
-                    if (response.StatusCode == System.Net.HttpStatusCode.Forbidden || 
-                        response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                    var client = _httpClientFactory.CreateClient();
+                    client.DefaultRequestHeaders.Add("X-API-Key", _apiKey);
+                    client.DefaultRequestHeaders.Add("X-API-Token", _token);
+                    client.DefaultRequestHeaders.Add("X-Correlation-Id", correlationId);
+
+                    var payload = new
                     {
-                        Console.WriteLine($"[ConnectionDataReporter] ⚠️  AUTHENTICATION ERROR: Check your API_KEY and TOKEN environment variables");
-                        Console.WriteLine($"[ConnectionDataReporter]    Current API_KEY: {_apiKey.Substring(0, Math.Min(8, _apiKey.Length))}...");
+                        timestamp = DateTime.UtcNow,
+                        correlationId = correlationId,
+                        serverInfo = new
+                        {
+                            hostname = Environment.MachineName,
+                            version = VersionInfo.Version
+                        },
+                        connections = connectionList.Select(c => new
+                        {
+                            id = c.ConnectionId,
+                            ip = c.ClientIp,
+                            port = c.ClientPort,
+                            userAgent = c.UserAgent,
+                            credibility = Math.Round(c.CredibilityScore, 2),
+                            totalRequests = c.TotalRequests,
+                            blockedRequests = c.BlockedRequests,
+                            allowedRequests = c.AllowedRequests,
+                            failedRequests = c.FailedRequests,
+                            blacklistHits = c.BlacklistHits,
+                            rateLimitHits = c.RateLimitHits,
+                            modSecurityBlocks = c.ModSecurityBlocks,
+                            active = c.IsActive,
+                            connectedAt = c.ConnectedAt,
+                            disconnectedAt = c.DisconnectedAt,
+                            duration = (c.DisconnectedAt ?? DateTime.UtcNow) - c.ConnectedAt,
+                            bytesReceived = c.BytesReceived,
+                            bytesSent = c.BytesSent,
+                            protocol = c.Protocol,
+                            tlsVersion = c.TlsVersion,
+                            tlsCipherSuite = c.TlsCipherSuite,
+                            requestedPaths = c.RequestedPaths.Take(20), // Limit to top 20 paths
+                            statusCodeCounts = c.StatusCodeCounts,
+                            country = c.Country,
+                            city = c.City,
+                            asn = c.ASN
+                        }).ToList()
+                    };
+
+                    // Log sample connection data
+                    var sampleConnection = connectionList.FirstOrDefault();
+                    if (sampleConnection != null)
+                    {
+                        Console.WriteLine($"[ConnectionDataReporter] Sample connection: {sampleConnection.ClientIp} - " +
+                                        $"Requests: {sampleConnection.TotalRequests}, Credibility: {sampleConnection.CredibilityScore:F1}%");
+                    }
+
+                    var json = JsonConvert.SerializeObject(payload);
+                    
+                    // Compress payload if large
+                    HttpContent content;
+                    if (json.Length > 10240) // Compress if larger than 10KB
+                    {
+                        var compressedBytes = CompressString(json);
+                        content = new ByteArrayContent(compressedBytes);
+                        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+                        content.Headers.ContentEncoding.Add("gzip");
+                        Console.WriteLine($"[ConnectionDataReporter] Compressed payload: {json.Length} bytes -> {compressedBytes.Length} bytes");
+                    }
+                    else
+                    {
+                        content = new StringContent(json, Encoding.UTF8, "application/json");
+                    }
+
+                    var url = $"{_apiBaseUrl}/data/{tag}/{_apiKey}";
+                    
+                    Console.WriteLine($"[ConnectionDataReporter] Sending POST request to: {url}");
+                    Console.WriteLine($"[ConnectionDataReporter] Payload size: {json.Length} bytes");
+
+                    var response = await client.PostAsync(url, content, cancellationToken);
+
+                    if (response.IsSuccessStatusCode)
+                    {
+                        Console.WriteLine($"[ConnectionDataReporter] ✓ Successfully sent {connectionList.Count} {tag} to API (Status: {response.StatusCode})");
+                        _logger.LogDebug($"Successfully sent {connectionList.Count} {tag} to API");
+                        return; // Success, exit retry loop
+                    }
+                    else
+                    {
+                        var responseBody = await response.Content.ReadAsStringAsync();
+                        Console.WriteLine($"[ConnectionDataReporter] ✗ Failed to send data - Status: {response.StatusCode}");
+                        Console.WriteLine($"[ConnectionDataReporter]   Response: {responseBody}");
+                        _logger.LogWarning($"Failed to send connection data: {response.StatusCode} - {responseBody}");
+                        
+                        // Log specific error for authentication issues
+                        if (response.StatusCode == System.Net.HttpStatusCode.Forbidden || 
+                            response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                        {
+                            Console.WriteLine($"[ConnectionDataReporter] ⚠️  AUTHENTICATION ERROR: Check your API_KEY and TOKEN environment variables");
+                            Console.WriteLine($"[ConnectionDataReporter]    Current API_KEY: {_apiKey.Substring(0, Math.Min(8, _apiKey.Length))}...");
+                            return; // Don't retry auth errors
+                        }
+                        
+                        // For server errors, retry
+                        if ((int)response.StatusCode >= 500)
+                        {
+                            retryCount++;
+                            if (retryCount < maxRetries)
+                            {
+                                var retryDelay = Math.Pow(2, retryCount) * 1000; // Exponential backoff
+                                Console.WriteLine($"[ConnectionDataReporter] Retrying in {retryDelay}ms (attempt {retryCount + 1}/{maxRetries})");
+                                await Task.Delay(TimeSpan.FromMilliseconds(retryDelay), cancellationToken);
+                                continue;
+                            }
+                        }
+                        
+                        return; // Don't retry client errors
                     }
                 }
+                catch (Exception ex)
+                {
+                    retryCount++;
+                    Console.WriteLine($"[ConnectionDataReporter] ✗ ERROR sending {tag} batch: {ex.Message} (attempt {retryCount}/{maxRetries})");
+                    _logger.LogError(ex, $"Error sending {tag} connection batch");
+                    
+                    if (retryCount < maxRetries)
+                    {
+                        var retryDelay = Math.Pow(2, retryCount) * 1000; // Exponential backoff
+                        Console.WriteLine($"[ConnectionDataReporter] Retrying in {retryDelay}ms");
+                        await Task.Delay(TimeSpan.FromMilliseconds(retryDelay), cancellationToken);
+                        continue;
+                    }
+                    
+                    throw; // Re-throw after max retries
+                }
             }
-            catch (Exception ex)
+        }
+        
+        private static byte[] CompressString(string text)
+        {
+            var bytes = Encoding.UTF8.GetBytes(text);
+            using var output = new MemoryStream();
+            using (var gzip = new GZipStream(output, CompressionLevel.Optimal))
             {
-                Console.WriteLine($"[ConnectionDataReporter] ✗ ERROR sending {tag} batch: {ex.Message}");
-                _logger.LogError(ex, $"Error sending {tag} connection batch");
+                gzip.Write(bytes, 0, bytes.Length);
             }
+            return output.ToArray();
         }
     }
 } 

@@ -1,11 +1,13 @@
 ﻿using Newtonsoft.Json;
 using StackExchange.Redis;
+using Microsoft.Extensions.DependencyInjection;
+using System.Net.Http;
 
 namespace FrontHouseClient.Services;
 
 public static class BlacklistService
 {
-	private static readonly HttpClient _httpClient = new();
+	private static IHttpClientFactory? _httpClientFactory;
 	private static readonly HashSet<string> _remoteBlacklist = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly HashSet<string> _blockedIps = new(StringComparer.OrdinalIgnoreCase);
 	private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(60);
@@ -18,12 +20,18 @@ public static class BlacklistService
 	private static string ClientPrefix => $"{_key}";
 	private static IConnectionMultiplexer _redis => ProxyConfig.RedisConnection!;
 
-	public static async Task InitAsync()
+	public static async Task InitAsync(IServiceProvider? serviceProvider = null)
 	{
 		_key = EnvHelper.Require("KEY");
 		_token = EnvHelper.Require("TOKEN");
 		_blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
 		_hardBlockThreshold = EnvHelper.GetDouble("BLOCK_HARD_THRESHOLD", 0.2);
+
+		// Try to get IHttpClientFactory from service provider
+		if (serviceProvider != null)
+		{
+			_httpClientFactory = serviceProvider.GetService<IHttpClientFactory>();
+		}
 
 		try
 		{
@@ -34,6 +42,25 @@ public static class BlacklistService
 
 		StartAutoRefresh();
 		
+	}
+
+	private static HttpClient GetHttpClient()
+	{
+		if (_httpClientFactory != null)
+		{
+			return _httpClientFactory.CreateClient("blacklist");
+		}
+		
+		// Fallback to a single static instance if factory not available
+		// This is not ideal but maintains backward compatibility
+		return HttpClientInstance.Client;
+	}
+
+	// Lazy initialization of static HttpClient as fallback
+	private static class HttpClientInstance
+	{
+		private static readonly Lazy<HttpClient> _client = new Lazy<HttpClient>(() => new HttpClient());
+		public static HttpClient Client => _client.Value;
 	}
 
 	private static void StartAutoRefresh()
@@ -80,7 +107,7 @@ public static class BlacklistService
 			request.Content = new StringContent(JsonConvert.SerializeObject(payload), System.Text.Encoding.UTF8, "application/json");
 
 			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-			var response = await _httpClient.SendAsync(request, cts.Token);
+			var response = await GetHttpClient().SendAsync(request, cts.Token);
 
 			if (response.IsSuccessStatusCode)
 			{
@@ -116,7 +143,7 @@ public static class BlacklistService
 			request.Headers.Add("Authorization", $"Bearer {_token}");
 
 			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-			var response = await _httpClient.SendAsync(request, cts.Token);
+			var response = await GetHttpClient().SendAsync(request, cts.Token);
 
 			if (response.IsSuccessStatusCode)
 			{
@@ -152,7 +179,7 @@ public static class BlacklistService
 			request.Headers.Add("X-API-Token", _token);
 
 			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-			var response = await _httpClient.SendAsync(request, cts.Token);
+			var response = await GetHttpClient().SendAsync(request, cts.Token);
 
 			if (response.IsSuccessStatusCode)
 			{
@@ -204,7 +231,7 @@ public static class BlacklistService
 			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10)); // 10 second timeout
 			try
 			{
-				var response = await _httpClient.SendAsync(request, cts.Token);
+				var response = await GetHttpClient().SendAsync(request, cts.Token);
 				
 				if (!response.IsSuccessStatusCode)
 				{
@@ -279,7 +306,7 @@ public static class BlacklistService
 		request.Headers.Add("X-API-Token", _token);
 
 		using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-		var response = await _httpClient.SendAsync(request, cts.Token);
+		var response = await GetHttpClient().SendAsync(request, cts.Token);
 		response.EnsureSuccessStatusCode();
 
 		var text = await response.Content.ReadAsStringAsync();
@@ -301,7 +328,7 @@ public static class BlacklistService
 		request.Headers.Add("X-API-Token", _token);
 
 		using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-		var response = await _httpClient.SendAsync(request, cts.Token);
+		var response = await GetHttpClient().SendAsync(request, cts.Token);
 		response.EnsureSuccessStatusCode();
 
 		var text = await response.Content.ReadAsStringAsync();
