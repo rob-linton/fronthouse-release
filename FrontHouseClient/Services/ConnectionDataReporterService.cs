@@ -45,14 +45,14 @@ namespace FrontHouseClient.Services
                     var activeConnections = _tracker.GetActiveConnections();
                     if (activeConnections.Any())
                     {
-                        await SendConnectionBatch(activeConnections, "active", stoppingToken);
+                        await SendConnectionBatch(activeConnections, "connections-active", stoppingToken);
                     }
 
                     // Send and remove closed connections
                     var closedConnections = _tracker.GetAndRemoveClosedConnections();
                     if (closedConnections.Any())
                     {
-                        await SendConnectionBatch(closedConnections, "closed", stoppingToken);
+                        await SendConnectionBatch(closedConnections, "connections-closed", stoppingToken);
                     }
 
                     await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
@@ -122,14 +122,15 @@ namespace FrontHouseClient.Services
                 var json = JsonConvert.SerializeObject(payload);
                 var content = new StringContent(json, Encoding.UTF8, "application/json");
 
-                var response = await client.PostAsync(
-                    $"{_apiBaseUrl}/data/connections-{tag}/{_apiKey}", 
-                    content,
-                    cancellationToken);
+                var url = $"{_apiBaseUrl}/data/{tag}/{_apiKey}";
+                
+                _logger.LogInformation($"Sending {connections.Count()} {tag} to: {url}");
+
+                var response = await client.PostAsync(url, content, cancellationToken);
 
                 if (response.IsSuccessStatusCode)
                 {
-                    _logger.LogDebug($"Successfully sent {connections.Count()} {tag} connections to API");
+                    _logger.LogDebug($"Successfully sent {connections.Count()} {tag} to API");
                 }
                 else
                 {
