@@ -1233,5 +1233,215 @@ app.MapGet("/connections/suspicious/{key}", async (HttpContext context, string k
 	}
 });
 
+// Block IP endpoint
+app.MapPost("/block", async (HttpContext context) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+
+	try
+	{
+		string body;
+		using (var reader = new StreamReader(context.Request.Body))
+			body = await reader.ReadToEndAsync();
+
+		var data = JObject.Parse(body);
+		var ip = data["ip"]?.ToString();
+
+		if (string.IsNullOrWhiteSpace(ip))
+		{
+			context.Response.StatusCode = 400;
+			await context.Response.WriteAsync("Missing 'ip' field.");
+			return;
+		}
+
+		// Add IP to blacklist in Redis
+		var blacklistKey = "blacklist:ips";
+		await db.SetAddAsync(blacklistKey, ip);
+
+		// Also add to S3 blacklist if using API key authentication
+		if (context.Request.Headers.TryGetValue("X-Key", out var key))
+		{
+			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+			var objectKey = $"{key}/blacklist.txt";
+
+			// Get current blacklist
+			var blacklist = new HashSet<string>();
+			try
+			{
+				var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
+				{
+					BucketName = bucketName,
+					Key = objectKey
+				});
+				using var reader2 = new StreamReader(response.ResponseStream);
+				var contents = await reader2.ReadToEndAsync();
+				blacklist = new HashSet<string>(contents.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+			}
+			catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+			{
+				// Blacklist doesn't exist yet, that's ok
+			}
+
+			// Add IP and save back
+			blacklist.Add(ip);
+			await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
+			{
+				BucketName = bucketName,
+				Key = objectKey,
+				ContentBody = string.Join("\n", blacklist.OrderBy(x => x))
+			});
+		}
+
+		await context.Response.WriteAsync($"IP {ip} has been blocked.");
+	}
+	catch (JsonException)
+	{
+		context.Response.StatusCode = 400;
+		await context.Response.WriteAsync("Invalid JSON.");
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error blocking IP: {ex.Message}");
+	}
+});
+
+// Unblock IP endpoint
+app.MapDelete("/block/{ip}", async (HttpContext context, string ip) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+
+	try
+	{
+		// Remove IP from blacklist in Redis
+		var blacklistKey = "blacklist:ips";
+		await db.SetRemoveAsync(blacklistKey, ip);
+
+		// Also remove from S3 blacklist if using API key authentication
+		if (context.Request.Headers.TryGetValue("X-Key", out var key))
+		{
+			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+			var objectKey = $"{key}/blacklist.txt";
+
+			// Get current blacklist
+			var blacklist = new HashSet<string>();
+			try
+			{
+				var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
+				{
+					BucketName = bucketName,
+					Key = objectKey
+				});
+				using var reader = new StreamReader(response.ResponseStream);
+				var contents = await reader.ReadToEndAsync();
+				blacklist = new HashSet<string>(contents.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+			}
+			catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+			{
+				// Blacklist doesn't exist, nothing to remove
+				await context.Response.WriteAsync($"IP {ip} was not blocked.");
+				return;
+			}
+
+			// Remove IP and save back
+			if (blacklist.Remove(ip))
+			{
+				await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
+				{
+					BucketName = bucketName,
+					Key = objectKey,
+					ContentBody = string.Join("\n", blacklist.OrderBy(x => x))
+				});
+				await context.Response.WriteAsync($"IP {ip} has been unblocked.");
+			}
+			else
+			{
+				await context.Response.WriteAsync($"IP {ip} was not blocked.");
+			}
+		}
+		else
+		{
+			await context.Response.WriteAsync($"IP {ip} has been unblocked.");
+		}
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error unblocking IP: {ex.Message}");
+	}
+});
+
+// Status endpoint
+app.MapGet("/status", async (HttpContext context) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+
+	try
+	{
+		// Get blocked IPs count
+		var blacklistKey = "blacklist:ips";
+		var blockedIps = await db.SetMembersAsync(blacklistKey);
+		
+		// Get last ping time from request logs
+		var requestLogs = await db.ListRangeAsync("requestLogs", 0, 0);
+		DateTime? lastPing = null;
+		if (requestLogs.Length > 0)
+		{
+			var lastLog = JsonConvert.DeserializeObject<dynamic>(requestLogs[0]);
+			lastPing = lastLog?.Time;
+		}
+
+		// Get recent events (last 10 blocked requests)
+		var recentEvents = new List<string>();
+		if (context.Request.Headers.TryGetValue("X-Key", out var key) || 
+		    context.Request.Headers.TryGetValue("X-API-Key", out key))
+		{
+			// Look for recent blocks in the connection data
+			var suspiciousKey = $"{key}:data:connections-suspicious";
+			var suspiciousData = await db.StringGetAsync(suspiciousKey);
+			
+			if (!suspiciousData.IsNullOrEmpty)
+			{
+				try
+				{
+					var data = JObject.Parse(suspiciousData!);
+					if (data["suspiciousConnections"] is JArray connections)
+					{
+						foreach (var conn in connections.Take(5))
+						{
+							var ip = conn["ip"]?.ToString();
+							var credibility = conn["credibility"]?.Value<double>() ?? 0;
+							recentEvents.Add($"{ip} - Credibility: {credibility:F1}%");
+						}
+					}
+				}
+				catch { }
+			}
+		}
+
+		var status = new
+		{
+			blocked = blockedIps.Select(ip => ip.ToString()).ToArray(),
+			lastPing = lastPing?.ToString("yyyy-MM-dd HH:mm:ss UTC") ?? "Unknown",
+			recentEvents = recentEvents,
+			redis = "OK",
+			timestamp = DateTime.UtcNow
+		};
+
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(JsonConvert.SerializeObject(status, Formatting.Indented));
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error getting status: {ex.Message}");
+	}
+});
+
 app.Run();
 
