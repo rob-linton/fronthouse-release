@@ -57,7 +57,20 @@ builder.Logging.SetMinimumLevel(LogLevel.Information);
 builder.Services.AddControllers();
 builder.Services.AddHealthChecks()
 	.AddCheck("self", () => HealthCheckResult.Healthy())
-	.AddCheck<FrontHouse.HealthChecks.RedisHealthCheck>("redis", tags: new[] { "ready" });
+	.AddCheck("redis", () =>
+	{
+		try
+		{
+			using var scope = builder.Services.BuildServiceProvider().CreateScope();
+			var redis = scope.ServiceProvider.GetRequiredService<IConnectionMultiplexer>();
+			redis.GetDatabase().Ping();
+			return HealthCheckResult.Healthy();
+		}
+		catch
+		{
+			return HealthCheckResult.Unhealthy("Redis connection failed");
+		}
+	}, tags: new[] { "ready" });
 
 // Add background task service
 builder.Services.AddBackgroundTaskService();
