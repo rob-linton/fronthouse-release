@@ -7,33 +7,43 @@ using Microsoft.Extensions.Logging;
 
 namespace FrontHouseClient.Services
 {
+    /// <summary>
+    /// Tracks client activity by IP address over time windows.
+    /// Instead of tracking individual HTTP connections (which are short-lived),
+    /// this tracks all activity from an IP address within a time window.
+    /// A "session" is considered active if there has been a request within the last 5 minutes.
+    /// </summary>
     public class ConnectionTracker
     {
         private readonly ConcurrentDictionary<string, ConnectionInfo> _connections = new();
         private readonly ILogger<ConnectionTracker> _logger;
+        private const int SESSION_TIMEOUT_MINUTES = 5; // Consider a session closed after 5 minutes of inactivity
 
         public ConnectionTracker(ILogger<ConnectionTracker> logger)
         {
             _logger = logger;
-            Console.WriteLine("[ConnectionTracker] Service initialized");
+            Console.WriteLine("[ConnectionTracker] Service initialized - tracking IP sessions with 5-minute timeout");
         }
 
         public ConnectionInfo GetOrCreateConnection(string connectionId, HttpContext context)
         {
-            return _connections.GetOrAdd(connectionId, id =>
+            var connection = context.Connection;
+            var request = context.Request;
+
+            // Check for forwarded IP first
+            var clientIp = request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+                ?? request.Headers["X-Real-IP"].FirstOrDefault()
+                ?? connection.RemoteIpAddress?.ToString() 
+                ?? "unknown";
+
+            // Use IP address as the key instead of connection ID for session tracking
+            var sessionKey = clientIp;
+            
+            var connectionInfo = _connections.GetOrAdd(sessionKey, key =>
             {
-                var connection = context.Connection;
-                var request = context.Request;
-
-                // Check for forwarded IP first
-                var clientIp = request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
-                    ?? request.Headers["X-Real-IP"].FirstOrDefault()
-                    ?? connection.RemoteIpAddress?.ToString() 
-                    ?? "unknown";
-
-                var connectionInfo = new ConnectionInfo
+                var newConnection = new ConnectionInfo
                 {
-                    ConnectionId = id,
+                    ConnectionId = sessionKey,  // Use IP as the identifier
                     ClientIp = clientIp,
                     ClientPort = connection.RemotePort,
                     UserAgent = request.Headers["User-Agent"].FirstOrDefault(),
@@ -44,20 +54,30 @@ namespace FrontHouseClient.Services
                     TlsCipherSuite = GetCipherSuite(context)
                 };
 
-                Console.WriteLine($"[ConnectionTracker] NEW CONNECTION: {clientIp}:{connection.RemotePort} - ID: {id}");
-                Console.WriteLine($"[ConnectionTracker]   User-Agent: {connectionInfo.UserAgent ?? "None"}");
-                Console.WriteLine($"[ConnectionTracker]   Protocol: {connectionInfo.Protocol}, TLS: {connectionInfo.TlsVersion ?? "None"}");
-                Console.WriteLine($"[ConnectionTracker]   Active connections: {_connections.Count(c => c.Value.IsActive) + 1}");
+                Console.WriteLine($"[ConnectionTracker] NEW SESSION: {clientIp} - First seen");
+                Console.WriteLine($"[ConnectionTracker]   User-Agent: {newConnection.UserAgent ?? "None"}");
+                Console.WriteLine($"[ConnectionTracker]   Protocol: {newConnection.Protocol}, TLS: {newConnection.TlsVersion ?? "None"}");
+                Console.WriteLine($"[ConnectionTracker]   Active sessions: {_connections.Count(c => c.Value.IsActive) + 1}");
                 
-                _logger.LogInformation($"New connection tracked: {clientIp}:{connection.RemotePort}");
-                return connectionInfo;
+                _logger.LogInformation($"New session started: {clientIp}");
+                return newConnection;
             });
+
+            // Update last activity time for existing sessions
+            connectionInfo.DisconnectedAt = null;  // Reset disconnected time since they're active
+            connectionInfo.IsActive = true;
+            
+            return connectionInfo;
         }
 
         public void UpdateConnection(string connectionId, HttpContext context)
         {
             if (_connections.TryGetValue(connectionId, out var connectionInfo))
             {
+                // Update last activity
+                connectionInfo.DisconnectedAt = null;  // Clear disconnected time
+                connectionInfo.IsActive = true;
+                
                 var path = context.Request.Path.ToString();
                 var method = context.Request.Method;
                 var statusCode = context.Response.StatusCode;
@@ -190,9 +210,8 @@ namespace FrontHouseClient.Services
                     {
                         closedConnections.Add(kvp.Value);
                         keysToRemove.Add(kvp.Key);
-                        Console.WriteLine($"[ConnectionTracker]   Connection {kvp.Value.ClientIp} eligible for removal (closed {timeSinceClosed.TotalSeconds:F1}s ago)");
                     }
-                    else
+                    else if (totalClosed > 0) // Only log if there are closed connections
                     {
                         Console.WriteLine($"[ConnectionTracker]   Connection {kvp.Value.ClientIp} not yet eligible (closed {timeSinceClosed.TotalSeconds:F1}s ago, need 10s)");
                     }

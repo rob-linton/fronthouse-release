@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using FrontHouseClient.Services;
+using System.Linq;
 
 namespace FrontHouseClient.Middleware
 {
@@ -25,8 +26,15 @@ namespace FrontHouseClient.Middleware
 
         public async Task InvokeAsync(HttpContext context)
         {
-            var connectionId = context.Connection.Id ?? Guid.NewGuid().ToString();
-            var connectionInfo = _tracker.GetOrCreateConnection(connectionId, context);
+            // Get client IP for session tracking
+            var clientIp = context.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+                ?? context.Request.Headers["X-Real-IP"].FirstOrDefault()
+                ?? context.Connection.RemoteIpAddress?.ToString() 
+                ?? "unknown";
+            
+            // Use IP address as session identifier
+            var sessionId = clientIp;
+            var connectionInfo = _tracker.GetOrCreateConnection(sessionId, context);
 
             // Store request start info
             var requestStart = DateTime.UtcNow;
@@ -52,13 +60,6 @@ namespace FrontHouseClient.Middleware
 
             var requestPath = context.Request.Path.ToString();
             var wasBlocked = false;
-
-            // Mark connection as closed when the response completes
-            context.Response.OnCompleted(() =>
-            {
-                _tracker.MarkConnectionClosed(connectionId);
-                return Task.CompletedTask;
-            });
 
             try
             {
@@ -103,7 +104,7 @@ namespace FrontHouseClient.Middleware
                 }
                 
                 // Update connection with request info
-                _tracker.UpdateConnection(connectionId, context);
+                _tracker.UpdateConnection(sessionId, context);
                 
                 var duration = (DateTime.UtcNow - requestStart).TotalMilliseconds;
                 Console.WriteLine($"[ConnectionTrackingMiddleware] Request completed: {context.Request.Method} {context.Request.Path} " +
@@ -116,7 +117,7 @@ namespace FrontHouseClient.Middleware
                 
                 // Mark as failed request
                 context.Response.StatusCode = 500;
-                _tracker.UpdateConnection(connectionId, context);
+                _tracker.UpdateConnection(sessionId, context);
                 
                 connectionInfo.FailedRequests++;
                 wasBlocked = true;
@@ -150,13 +151,6 @@ namespace FrontHouseClient.Middleware
                 if (wasBlocked && context.Response.Headers.ContainsKey("X-ModSecurity-Block"))
                 {
                     connectionInfo.ModSecurityBlocks++;
-                }
-
-                // Log if connection is being closed
-                if (context.Response.Headers.ContainsKey("Connection") && 
-                    context.Response.Headers["Connection"] == "close")
-                {
-                    _tracker.MarkConnectionClosed(connectionId);
                 }
             }
         }
