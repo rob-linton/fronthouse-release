@@ -86,8 +86,8 @@ namespace FrontHouseClient.Services
                 }
 
                 using var httpClient = new HttpClient();
-                httpClient.DefaultRequestHeaders.Add("X-API-TOKEN", token);
-                httpClient.DefaultRequestHeaders.Add("X-API-KEY", key);
+                httpClient.DefaultRequestHeaders.Add("X-API-Token", token);
+                httpClient.DefaultRequestHeaders.Add("X-API-Key", key);
 
                 var fileContentString = await File.ReadAllTextAsync(filePath);
                 using var content = new StringContent(fileContentString);

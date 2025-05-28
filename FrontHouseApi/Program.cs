@@ -753,6 +753,14 @@ app.MapPost("/slack/send/{key}", async (HttpContext context, string key) =>
 // Data Storage API
 app.MapMethods("/data/{tag}/{key}", new[] { "GET", "POST" }, async (HttpContext context, string tag, string key) =>
 {
+	// Check if the API key matches the key in the URL
+	if (!context.Request.Headers.TryGetValue("X-API-Key", out var apiKey) || apiKey != key)
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("Invalid or missing API key.");
+		return;
+	}
+
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
 	var redisKey = $"{key}:data:{tag}";
@@ -1260,7 +1268,7 @@ app.MapPost("/block", async (HttpContext context) =>
 		await db.SetAddAsync(blacklistKey, ip);
 
 		// Also add to S3 blacklist if using API key authentication
-		if (context.Request.Headers.TryGetValue("X-Key", out var key))
+		if (context.Request.Headers.TryGetValue("X-API-Key", out var key))
 		{
 			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
 			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
@@ -1321,7 +1329,7 @@ app.MapDelete("/block/{ip}", async (HttpContext context, string ip) =>
 		await db.SetRemoveAsync(blacklistKey, ip);
 
 		// Also remove from S3 blacklist if using API key authentication
-		if (context.Request.Headers.TryGetValue("X-Key", out var key))
+		if (context.Request.Headers.TryGetValue("X-API-Key", out var key))
 		{
 			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
 			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
@@ -1402,8 +1410,7 @@ app.MapGet("/status", async (HttpContext context) =>
 
 		// Get recent events (last 10 blocked requests)
 		var recentEvents = new List<string>();
-		if (context.Request.Headers.TryGetValue("X-Key", out var key) || 
-		    context.Request.Headers.TryGetValue("X-API-Key", out key))
+		if (context.Request.Headers.TryGetValue("X-API-Key", out var key))
 		{
 			// Look for recent blocks in the connection data
 			var suspiciousKey = $"{key}:data:connections-suspicious";

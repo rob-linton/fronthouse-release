@@ -112,8 +112,8 @@ namespace FrontHouseClient.Services
                 Console.WriteLine($"[ConnectionDataReporter] Preparing to send {connectionList.Count} {tag} connections");
                 
                 var client = _httpClientFactory.CreateClient();
-                client.DefaultRequestHeaders.Add("X-API-KEY", _apiKey);
-                client.DefaultRequestHeaders.Add("X-API-TOKEN", _token);
+                client.DefaultRequestHeaders.Add("X-API-Key", _apiKey);
+                client.DefaultRequestHeaders.Add("X-API-Token", _token);
 
                 var payload = new
                 {
@@ -183,6 +183,14 @@ namespace FrontHouseClient.Services
                     Console.WriteLine($"[ConnectionDataReporter] ✗ Failed to send data - Status: {response.StatusCode}");
                     Console.WriteLine($"[ConnectionDataReporter]   Response: {responseBody}");
                     _logger.LogWarning($"Failed to send connection data: {response.StatusCode} - {responseBody}");
+                    
+                    // Log specific error for authentication issues
+                    if (response.StatusCode == System.Net.HttpStatusCode.Forbidden || 
+                        response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+                    {
+                        Console.WriteLine($"[ConnectionDataReporter] ⚠️  AUTHENTICATION ERROR: Check your API_KEY and TOKEN environment variables");
+                        Console.WriteLine($"[ConnectionDataReporter]    Current API_KEY: {_apiKey.Substring(0, Math.Min(8, _apiKey.Length))}...");
+                    }
                 }
             }
             catch (Exception ex)

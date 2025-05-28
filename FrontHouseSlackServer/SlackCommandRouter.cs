@@ -139,8 +139,8 @@ public class SlackCommandRouter : ControllerBase
 		if (token == null) return Ok("Access denied.");
 
 		var client = _httpClientFactory.CreateClient();
-		client.DefaultRequestHeaders.Add("X-Key", key);
-		client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
 
 		var resp = await client.GetAsync($"{_apiBaseUrl}/ping");
 		var body = await resp.Content.ReadAsStringAsync();
@@ -161,8 +161,8 @@ public class SlackCommandRouter : ControllerBase
 		var ip = args.Last();
 		var token = await GetTokenForSlackUser(payload.UserId, key);
 		var client = _httpClientFactory.CreateClient();
-		client.DefaultRequestHeaders.Add("X-Key", key);
-		client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
 
 		var content = new StringContent(JsonSerializer.Serialize(new { ip }), Encoding.UTF8, "application/json");
 		var resp = await client.PostAsync($"{_apiBaseUrl}/block", content);
@@ -183,8 +183,8 @@ public class SlackCommandRouter : ControllerBase
 		var ip = args.Last();
 		var token = await GetTokenForSlackUser(payload.UserId, key);
 		var client = _httpClientFactory.CreateClient();
-		client.DefaultRequestHeaders.Add("X-Key", key);
-		client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
 
 		var resp = await client.DeleteAsync($"{_apiBaseUrl}/block/{ip}");
 		var body = await resp.Content.ReadAsStringAsync();
