@@ -32,7 +32,8 @@ namespace FrontHouse
                     Body = new MemoryStream(bodyBytes)
                 };
                 var response = await bedrock.InvokeModelAsync(request);
-                var responseBody = await new StreamReader(response.Body).ReadToEndAsync();
+                using var responseReader = new StreamReader(response.Body);
+                var responseBody = await responseReader.ReadToEndAsync();
                 // Mistral returns {"outputs":[{"text":"..."}]} or similar, so try to extract text
                 try
                 {
