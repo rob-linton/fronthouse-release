@@ -53,6 +53,11 @@ public class SlackCommandRouter : ControllerBase
 			"fh-setchannel" => await HandleSetChannel(payload),
 			"fh-showchannels" => payload.UserId == null ? Ok("Missing user id.") : await HandleShowChannels(payload.UserId, parts),
 			"fh-tenantusers" => payload.UserId == null ? Ok("Missing user id.") : await HandleTenantUsers(payload.UserId, parts),
+			"fh-connections" => await HandleConnections(payload, parts),
+			"fh-metrics" => await HandleMetrics(payload, parts),
+			"fh-credibility" => await HandleCredibility(payload, parts),
+			"fh-blocked-ips" => await HandleBlockedIps(payload, parts),
+			"fh-suspicious" => await HandleSuspicious(payload, parts),
 			"fh-help" => await HandleHelp(payload),
 			_ => Ok("Unknown command.")
 		};
@@ -261,6 +266,400 @@ public class SlackCommandRouter : ControllerBase
 			? $"No users linked to `{key}`."
 			: $"Users linked to `{key}`:\n" + string.Join("\n", users.Select(u => $"- <@{u}>")));
 	}
+
+	private async Task<IActionResult> HandleConnections(SlackCommandPayload payload, string[] args)
+	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
+		
+		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
+			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
+		if (key == null) return Ok();
+
+		var token = await GetTokenForSlackUser(payload.UserId, key);
+		if (token == null) return Ok("Access denied.");
+
+		var client = _httpClientFactory.CreateClient();
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
+
+		try
+		{
+			var resp = await client.GetAsync($"{_apiBaseUrl}/connections/active/{key}");
+			if (!resp.IsSuccessStatusCode)
+				return Ok("Failed to fetch active connections.");
+
+			var json = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+			var totalActive = json.TryGetProperty("totalActive", out var ta) ? ta.GetInt32() : 0;
+			
+			var blocks = new List<object>
+			{
+				new { type = "section", text = new { type = "mrkdwn", text = $":electric_plug: *Active Connections for `{key}`*" } },
+				new { type = "section", text = new { type = "mrkdwn", text = $"*Total Active:* {totalActive}" } },
+				new { type = "divider" }
+			};
+
+			if (json.TryGetProperty("connections", out var connections) && connections.ValueKind == JsonValueKind.Array)
+			{
+				foreach (var conn in connections.EnumerateArray().Take(10))
+				{
+					var ip = conn.GetProperty("ip").GetString();
+					var credibility = conn.GetProperty("credibility").GetDouble();
+					var totalReqs = conn.GetProperty("totalRequests").GetInt32();
+					var blocked = conn.GetProperty("blockedRequests").GetInt32();
+					var userAgent = conn.TryGetProperty("userAgent", out var ua) ? ua.GetString() : "Unknown";
+					
+					var credIcon = credibility >= 80 ? ":white_check_mark:" : credibility >= 50 ? ":warning:" : ":x:";
+					
+					blocks.Add(new
+					{
+						type = "section",
+						text = new
+						{
+							type = "mrkdwn",
+							text = $"{credIcon} *{ip}* - Credibility: {credibility:F1}%\n" +
+								   $"Requests: {totalReqs} (Blocked: {blocked})\n" +
+								   $"_User Agent: {userAgent?.Substring(0, Math.Min(userAgent.Length, 50))}..._"
+						}
+					});
+				}
+				
+				if (totalActive > 10)
+					blocks.Add(new { type = "context", elements = new[] { new { type = "mrkdwn", text = $"_Showing 10 of {totalActive} active connections_" } } });
+			}
+
+			await PostSlackResponse(payload.ResponseUrl, new { response_type = "ephemeral", blocks });
+			return Ok();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Failed to fetch active connections");
+			return Ok("Failed to fetch active connections.");
+		}
+	}
+
+	private async Task<IActionResult> HandleMetrics(SlackCommandPayload payload, string[] args)
+	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
+		
+		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
+			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
+		if (key == null) return Ok();
+
+		var token = await GetTokenForSlackUser(payload.UserId, key);
+		if (token == null) return Ok("Access denied.");
+
+		var client = _httpClientFactory.CreateClient();
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
+
+		try
+		{
+			var resp = await client.GetAsync($"{_apiBaseUrl}/connections/summary/{key}");
+			if (!resp.IsSuccessStatusCode)
+				return Ok("Failed to fetch metrics summary.");
+
+			var json = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+			
+			var active = json.GetProperty("active");
+			var closed = json.GetProperty("closed");
+			var total = json.GetProperty("total");
+			
+			var blocks = new List<object>
+			{
+				new { type = "section", text = new { type = "mrkdwn", text = $":chart_with_upwards_trend: *Connection Metrics for `{key}`*" } },
+				new { type = "divider" },
+				new
+				{
+					type = "section",
+					fields = new[]
+					{
+						new { type = "mrkdwn", text = $"*Active Connections:*\n{active.GetProperty("total").GetInt32()}" },
+						new { type = "mrkdwn", text = $"*Avg Credibility:*\n{active.GetProperty("avgCredibility").GetDouble():F1}%" },
+						new { type = "mrkdwn", text = $"*Active Allowed:*\n{active.GetProperty("allowed").GetInt32()}" },
+						new { type = "mrkdwn", text = $"*Active Blocked:*\n{active.GetProperty("blocked").GetInt32()}" }
+					}
+				},
+				new { type = "divider" },
+				new
+				{
+					type = "section",
+					fields = new[]
+					{
+						new { type = "mrkdwn", text = $"*Total Requests:*\n{total.GetProperty("requests").GetInt32():N0}" },
+						new { type = "mrkdwn", text = $"*Total Allowed:*\n{total.GetProperty("allowed").GetInt32():N0}" },
+						new { type = "mrkdwn", text = $"*Total Blocked:*\n{total.GetProperty("blocked").GetInt32():N0}" },
+						new { type = "mrkdwn", text = $"*Block Rate:*\n{(total.GetProperty("requests").GetInt32() > 0 ? (double)total.GetProperty("blocked").GetInt32() / total.GetProperty("requests").GetInt32() * 100 : 0):F1}%" }
+					}
+				}
+			};
+
+			await PostSlackResponse(payload.ResponseUrl, new { response_type = "ephemeral", blocks });
+			return Ok();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Failed to fetch metrics");
+			return Ok("Failed to fetch metrics.");
+		}
+	}
+
+	private async Task<IActionResult> HandleCredibility(SlackCommandPayload payload, string[] args)
+	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
+		
+		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
+			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
+		if (key == null) return Ok();
+
+		var token = await GetTokenForSlackUser(payload.UserId, key);
+		if (token == null) return Ok("Access denied.");
+
+		var client = _httpClientFactory.CreateClient();
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
+
+		try
+		{
+			var resp = await client.GetAsync($"{_apiBaseUrl}/connections/credibility/{key}");
+			if (!resp.IsSuccessStatusCode)
+				return Ok("Failed to fetch credibility scores.");
+
+			var json = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+			var scores = json.GetProperty("credibilityScores");
+			
+			var blocks = new List<object>
+			{
+				new { type = "section", text = new { type = "mrkdwn", text = $":shield: *IP Credibility Scores for `{key}`*" } },
+				new { type = "divider" }
+			};
+
+			// Show worst offenders first (lowest credibility)
+			foreach (var score in scores.EnumerateArray().Take(15))
+			{
+				var ip = score.GetProperty("ip").GetString();
+				var cred = score.GetProperty("credibility").GetDouble();
+				var total = score.GetProperty("totalRequests").GetInt32();
+				var blocked = score.GetProperty("blockedRequests").GetInt32();
+				var classification = score.GetProperty("classification").GetString();
+				var status = score.GetProperty("status").GetString();
+				
+				var icon = classification switch
+				{
+					"trusted" => ":white_check_mark:",
+					"suspicious" => ":warning:",
+					"untrusted" => ":x:",
+					_ => ":question:"
+				};
+				
+				var statusIcon = status switch
+				{
+					"active" => ":green_circle:",
+					"closed" => ":black_circle:",
+					"mixed" => ":yellow_circle:",
+					_ => ""
+				};
+				
+				blocks.Add(new
+				{
+					type = "section",
+					text = new
+					{
+						type = "mrkdwn",
+						text = $"{icon} {statusIcon} *{ip}* - {cred:F1}% ({classification})\n" +
+							   $"_Requests: {total} | Blocked: {blocked}_"
+					}
+				});
+			}
+
+			await PostSlackResponse(payload.ResponseUrl, new { response_type = "ephemeral", blocks });
+			return Ok();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Failed to fetch credibility scores");
+			return Ok("Failed to fetch credibility scores.");
+		}
+	}
+
+	private async Task<IActionResult> HandleBlockedIps(SlackCommandPayload payload, string[] args)
+	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
+		
+		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
+			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
+		if (key == null) return Ok();
+
+		// Check if threshold is specified
+		var threshold = "30";
+		if (args.Length > 1 && double.TryParse(args[^1], out _))
+			threshold = args[^1];
+
+		var token = await GetTokenForSlackUser(payload.UserId, key);
+		if (token == null) return Ok("Access denied.");
+
+		var client = _httpClientFactory.CreateClient();
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
+
+		try
+		{
+			var resp = await client.GetAsync($"{_apiBaseUrl}/connections/blocked/{key}?threshold={threshold}");
+			if (!resp.IsSuccessStatusCode)
+				return Ok("Failed to fetch blocked IPs.");
+
+			var json = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+			var blockedIPs = json.GetProperty("blockedIPs");
+			var total = json.GetProperty("total").GetInt32();
+			var thresholdValue = json.GetProperty("threshold").GetDouble();
+			
+			var blocks = new List<object>
+			{
+				new { type = "section", text = new { type = "mrkdwn", text = $":no_entry: *Blocked IPs for `{key}`* (>{thresholdValue}% block rate)" } },
+				new { type = "context", elements = new[] { new { type = "mrkdwn", text = $"_Found {total} IPs with high block rates_" } } },
+				new { type = "divider" }
+			};
+
+			if (total == 0)
+			{
+				blocks.Add(new { type = "section", text = new { type = "mrkdwn", text = ":white_check_mark: No IPs found with block rate above threshold." } });
+			}
+			else
+			{
+				foreach (var blockedIP in blockedIPs.EnumerateArray().Take(10))
+				{
+					var ip = blockedIP.GetProperty("ip").GetString();
+					var blockRate = blockedIP.GetProperty("blockRate").GetDouble();
+					var totalReqs = blockedIP.GetProperty("totalRequests").GetInt32();
+					var blockedReqs = blockedIP.GetProperty("blockedRequests").GetInt32();
+					var blacklistHits = blockedIP.GetProperty("blacklistHits").GetInt32();
+					var rateLimitHits = blockedIP.GetProperty("rateLimitHits").GetInt32();
+					var modSecBlocks = blockedIP.GetProperty("modSecurityBlocks").GetInt32();
+					
+					var reasons = new List<string>();
+					if (blacklistHits > 0) reasons.Add($"Blacklist: {blacklistHits}");
+					if (rateLimitHits > 0) reasons.Add($"Rate limit: {rateLimitHits}");
+					if (modSecBlocks > 0) reasons.Add($"ModSecurity: {modSecBlocks}");
+					
+					blocks.Add(new
+					{
+						type = "section",
+						text = new
+						{
+							type = "mrkdwn",
+							text = $":x: *{ip}* - Block rate: {blockRate:F1}%\n" +
+								   $"Requests: {totalReqs} | Blocked: {blockedReqs}\n" +
+								   (reasons.Any() ? $"_Reasons: {string.Join(", ", reasons)}_" : "")
+						}
+					});
+				}
+				
+				if (total > 10)
+					blocks.Add(new { type = "context", elements = new[] { new { type = "mrkdwn", text = $"_Showing 10 of {total} blocked IPs_" } } });
+			}
+
+			await PostSlackResponse(payload.ResponseUrl, new { response_type = "ephemeral", blocks });
+			return Ok();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Failed to fetch blocked IPs");
+			return Ok("Failed to fetch blocked IPs.");
+		}
+	}
+
+	private async Task<IActionResult> HandleSuspicious(SlackCommandPayload payload, string[] args)
+	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
+		
+		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
+			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
+		if (key == null) return Ok();
+
+		var token = await GetTokenForSlackUser(payload.UserId, key);
+		if (token == null) return Ok("Access denied.");
+
+		var client = _httpClientFactory.CreateClient();
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
+
+		try
+		{
+			var resp = await client.GetAsync($"{_apiBaseUrl}/connections/suspicious/{key}");
+			if (!resp.IsSuccessStatusCode)
+				return Ok("Failed to fetch suspicious connections.");
+
+			var json = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+			var suspicious = json.GetProperty("suspiciousConnections");
+			var total = json.GetProperty("total").GetInt32();
+			
+			var blocks = new List<object>
+			{
+				new { type = "section", text = new { type = "mrkdwn", text = $":warning: *Suspicious Connections for `{key}`*" } },
+				new { type = "context", elements = new[] { new { type = "mrkdwn", text = $"_Found {total} suspicious connections_" } } },
+				new { type = "divider" }
+			};
+
+			if (total == 0)
+			{
+				blocks.Add(new { type = "section", text = new { type = "mrkdwn", text = ":white_check_mark: No suspicious connections detected." } });
+			}
+			else
+			{
+				foreach (var conn in suspicious.EnumerateArray().Take(10))
+				{
+					var ip = conn.GetProperty("ip").GetString();
+					var credibility = conn.GetProperty("credibility").GetDouble();
+					var reasons = conn.GetProperty("reasons");
+					var totalReqs = conn.GetProperty("totalRequests").GetInt32();
+					var active = conn.TryGetProperty("active", out var a) && a.GetBoolean();
+					
+					var statusIcon = active ? ":red_circle:" : ":black_circle:";
+					var reasonsList = new List<string>();
+					foreach (var reason in reasons.EnumerateArray())
+						reasonsList.Add($"• {reason.GetString()}");
+					
+					blocks.Add(new
+					{
+						type = "section",
+						text = new
+						{
+							type = "mrkdwn",
+							text = $"{statusIcon} *{ip}* - Credibility: {credibility:F1}%\n" +
+								   $"Requests: {totalReqs}\n" +
+								   $"_Suspicious because:_\n{string.Join("\n", reasonsList)}"
+						}
+					});
+				}
+				
+				if (total > 10)
+					blocks.Add(new { type = "context", elements = new[] { new { type = "mrkdwn", text = $"_Showing 10 of {total} suspicious connections_" } } });
+			}
+
+			await PostSlackResponse(payload.ResponseUrl, new { response_type = "ephemeral", blocks });
+			return Ok();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Failed to fetch suspicious connections");
+			return Ok("Failed to fetch suspicious connections.");
+		}
+	}
+
 	private async Task<IActionResult> HandleHelp(SlackCommandPayload payload)
 	{
 		if (payload.UserId == null)
@@ -281,6 +680,7 @@ public class SlackCommandRouter : ControllerBase
 			new { type = "divider" },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:key: Tenant Access*\n`/fh-link <key> <token>` – Link yourself\n`/fh-unlink <key>` – Unlink\n`/fh-mytenants` – List tenants" } },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:computer: WAF Ops*\n`/fh-ping [key]` – Ping\n`/fh-status [key]` – Status\n`/fh-block [key] <ip>` – Block IP\n`/fh-unblock [key] <ip>` – Unblock IP" } },
+			new { type = "section", text = new { type = "mrkdwn", text = "*:chart_with_upwards_trend: Connection Analytics*\n`/fh-connections [key]` – Active connections\n`/fh-metrics [key]` – Connection metrics\n`/fh-credibility [key]` – IP credibility scores\n`/fh-blocked-ips [key] [threshold]` – Blocked IPs\n`/fh-suspicious [key]` – Suspicious connections" } },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:loudspeaker: Channels*\n`/fh-setchannel <key> messages|logs` – Link this channel\n`/fh-showchannels <key>` – Show linked channels" } },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:busts_in_silhouette: Users*\n`/fh-tenantusers <key>` – List users linked to a tenant" } },
 			new { type = "divider" },
