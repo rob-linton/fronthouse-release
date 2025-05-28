@@ -813,5 +813,425 @@ app.MapMethods("/data/{tag}/{key}", new[] { "GET", "POST" }, async (HttpContext 
 	}
 });
 
+// Get active connections
+app.MapGet("/connections/active/{key}", async (HttpContext context, string key) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	var redisKey = $"{key}:data:connections-active";
+
+	try
+	{
+		var value = await db.StringGetAsync(redisKey);
+		if (value.IsNullOrEmpty)
+		{
+			context.Response.ContentType = "application/json";
+			await context.Response.WriteAsync(JsonConvert.SerializeObject(new { connections = new List<object>() }));
+			return;
+		}
+
+		var data = JObject.Parse(value!);
+		var activeConnections = data["connections"] ?? new JArray();
+
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(JsonConvert.SerializeObject(new 
+		{ 
+			timestamp = data["timestamp"],
+			serverInfo = data["serverInfo"],
+			totalActive = activeConnections.Count(),
+			connections = activeConnections
+		}));
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error retrieving active connections: {ex.Message}");
+	}
+});
+
+// Get connection summary statistics
+app.MapGet("/connections/summary/{key}", async (HttpContext context, string key) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	
+	try
+	{
+		// Get both active and closed connections
+		var activeKey = $"{key}:data:connections-active";
+		var closedKey = $"{key}:data:connections-closed";
+		
+		var activeData = await db.StringGetAsync(activeKey);
+		var closedData = await db.StringGetAsync(closedKey);
+		
+		var stats = new
+		{
+			timestamp = DateTime.UtcNow,
+			active = new { total = 0, blocked = 0, allowed = 0, avgCredibility = 0.0 },
+			closed = new { total = 0, blocked = 0, allowed = 0, avgCredibility = 0.0 },
+			total = new { requests = 0, blocked = 0, allowed = 0, avgCredibility = 0.0 },
+			topPaths = new List<object>(),
+			statusCodeDistribution = new Dictionary<string, int>()
+		};
+
+		// Process active connections
+		if (!activeData.IsNullOrEmpty)
+		{
+			var active = JObject.Parse(activeData!);
+			var connections = active["connections"] as JArray ?? new JArray();
+			
+			stats = stats with
+			{
+				active = new
+				{
+					total = connections.Count,
+					blocked = connections.Sum(c => (int)(c["blockedRequests"] ?? 0)),
+					allowed = connections.Sum(c => (int)(c["allowedRequests"] ?? 0)),
+					avgCredibility = connections.Any() ? connections.Average(c => (double)(c["credibility"] ?? 100)) : 100.0
+				}
+			};
+		}
+
+		// Process closed connections
+		if (!closedData.IsNullOrEmpty)
+		{
+			var closed = JObject.Parse(closedData!);
+			var connections = closed["connections"] as JArray ?? new JArray();
+			
+			stats = stats with
+			{
+				closed = new
+				{
+					total = connections.Count,
+					blocked = connections.Sum(c => (int)(c["blockedRequests"] ?? 0)),
+					allowed = connections.Sum(c => (int)(c["allowedRequests"] ?? 0)),
+					avgCredibility = connections.Any() ? connections.Average(c => (double)(c["credibility"] ?? 100)) : 100.0
+				}
+			};
+		}
+
+		// Calculate totals
+		stats = stats with
+		{
+			total = new
+			{
+				requests = stats.active.allowed + stats.active.blocked + stats.closed.allowed + stats.closed.blocked,
+				blocked = stats.active.blocked + stats.closed.blocked,
+				allowed = stats.active.allowed + stats.closed.allowed,
+				avgCredibility = (stats.active.avgCredibility + stats.closed.avgCredibility) / 2
+			}
+		};
+
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(JsonConvert.SerializeObject(stats, Formatting.Indented));
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error generating summary: {ex.Message}");
+	}
+});
+
+// Get credibility scores for all IPs
+app.MapGet("/connections/credibility/{key}", async (HttpContext context, string key) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	
+	try
+	{
+		var activeKey = $"{key}:data:connections-active";
+		var closedKey = $"{key}:data:connections-closed";
+		
+		var activeData = await db.StringGetAsync(activeKey);
+		var closedData = await db.StringGetAsync(closedKey);
+		
+		var ipCredibility = new Dictionary<string, object>();
+
+		// Process active connections
+		if (!activeData.IsNullOrEmpty)
+		{
+			var active = JObject.Parse(activeData!);
+			var connections = active["connections"] as JArray ?? new JArray();
+			
+			foreach (var conn in connections)
+			{
+				var ip = conn["ip"]?.ToString() ?? "unknown";
+				var credibility = (double)(conn["credibility"] ?? 100);
+				var totalRequests = (int)(conn["totalRequests"] ?? 0);
+				var blockedRequests = (int)(conn["blockedRequests"] ?? 0);
+				
+				ipCredibility[ip] = new
+				{
+					ip = ip,
+					credibility = credibility,
+					totalRequests = totalRequests,
+					blockedRequests = blockedRequests,
+					status = "active",
+					classification = credibility >= 80 ? "trusted" : credibility >= 50 ? "suspicious" : "untrusted"
+				};
+			}
+		}
+
+		// Process closed connections (update existing or add new)
+		if (!closedData.IsNullOrEmpty)
+		{
+			var closed = JObject.Parse(closedData!);
+			var connections = closed["connections"] as JArray ?? new JArray();
+			
+			foreach (var conn in connections)
+			{
+				var ip = conn["ip"]?.ToString() ?? "unknown";
+				if (ipCredibility.ContainsKey(ip))
+				{
+					// Update existing entry with aggregated data
+					var existing = ipCredibility[ip] as dynamic;
+					var totalRequests = existing.totalRequests + (int)(conn["totalRequests"] ?? 0);
+					var blockedRequests = existing.blockedRequests + (int)(conn["blockedRequests"] ?? 0);
+					var credibility = totalRequests > 0 ? ((double)(totalRequests - blockedRequests) / totalRequests) * 100 : 100;
+					
+					ipCredibility[ip] = new
+					{
+						ip = ip,
+						credibility = Math.Round(credibility, 2),
+						totalRequests = totalRequests,
+						blockedRequests = blockedRequests,
+						status = "mixed",
+						classification = credibility >= 80 ? "trusted" : credibility >= 50 ? "suspicious" : "untrusted"
+					};
+				}
+				else
+				{
+					var credibility = (double)(conn["credibility"] ?? 100);
+					ipCredibility[ip] = new
+					{
+						ip = ip,
+						credibility = credibility,
+						totalRequests = (int)(conn["totalRequests"] ?? 0),
+						blockedRequests = (int)(conn["blockedRequests"] ?? 0),
+						status = "closed",
+						classification = credibility >= 80 ? "trusted" : credibility >= 50 ? "suspicious" : "untrusted"
+					};
+				}
+			}
+		}
+
+		// Sort by credibility (ascending - worst first)
+		var sorted = ipCredibility.Values.OrderBy(x => ((dynamic)x).credibility).ToList();
+
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(JsonConvert.SerializeObject(new
+		{
+			timestamp = DateTime.UtcNow,
+			total = sorted.Count,
+			credibilityScores = sorted
+		}, Formatting.Indented));
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error retrieving credibility scores: {ex.Message}");
+	}
+});
+
+// Get IPs with high block rates
+app.MapGet("/connections/blocked/{key}", async (HttpContext context, string key) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	
+	// Get optional threshold parameter (default 30%)
+	var thresholdStr = context.Request.Query["threshold"].FirstOrDefault() ?? "30";
+	if (!double.TryParse(thresholdStr, out var threshold))
+		threshold = 30;
+
+	try
+	{
+		var activeKey = $"{key}:data:connections-active";
+		var closedKey = $"{key}:data:connections-closed";
+		
+		var activeData = await db.StringGetAsync(activeKey);
+		var closedData = await db.StringGetAsync(closedKey);
+		
+		var blockedIPs = new List<object>();
+
+		// Process all connections
+		var allConnections = new List<JToken>();
+		
+		if (!activeData.IsNullOrEmpty)
+		{
+			var active = JObject.Parse(activeData!);
+			allConnections.AddRange((active["connections"] as JArray) ?? new JArray());
+		}
+		
+		if (!closedData.IsNullOrEmpty)
+		{
+			var closed = JObject.Parse(closedData!);
+			allConnections.AddRange((closed["connections"] as JArray) ?? new JArray());
+		}
+
+		// Group by IP and calculate block rates
+		var ipGroups = allConnections.GroupBy(c => c["ip"]?.ToString() ?? "unknown");
+		
+		foreach (var group in ipGroups)
+		{
+			var totalRequests = group.Sum(c => (int)(c["totalRequests"] ?? 0));
+			var blockedRequests = group.Sum(c => (int)(c["blockedRequests"] ?? 0));
+			var blockRate = totalRequests > 0 ? ((double)blockedRequests / totalRequests) * 100 : 0;
+			
+			if (blockRate >= threshold)
+			{
+				var latestConnection = group.OrderByDescending(c => c["connectedAt"]).FirstOrDefault();
+				blockedIPs.Add(new
+				{
+					ip = group.Key,
+					blockRate = Math.Round(blockRate, 2),
+					totalRequests = totalRequests,
+					blockedRequests = blockedRequests,
+					blacklistHits = group.Sum(c => (int)(c["blacklistHits"] ?? 0)),
+					rateLimitHits = group.Sum(c => (int)(c["rateLimitHits"] ?? 0)),
+					modSecurityBlocks = group.Sum(c => (int)(c["modSecurityBlocks"] ?? 0)),
+					userAgent = latestConnection?["userAgent"]?.ToString(),
+					lastSeen = latestConnection?["connectedAt"]
+				});
+			}
+		}
+
+		// Sort by block rate (descending - worst first)
+		blockedIPs = blockedIPs.OrderByDescending(x => ((dynamic)x).blockRate).ToList();
+
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(JsonConvert.SerializeObject(new
+		{
+			timestamp = DateTime.UtcNow,
+			threshold = threshold,
+			total = blockedIPs.Count,
+			blockedIPs = blockedIPs
+		}, Formatting.Indented));
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error retrieving blocked IPs: {ex.Message}");
+	}
+});
+
+// Get suspicious connections based on patterns
+app.MapGet("/connections/suspicious/{key}", async (HttpContext context, string key) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	
+	try
+	{
+		var activeKey = $"{key}:data:connections-active";
+		var closedKey = $"{key}:data:connections-closed";
+		
+		var activeData = await db.StringGetAsync(activeKey);
+		var closedData = await db.StringGetAsync(closedKey);
+		
+		var suspiciousConnections = new List<object>();
+
+		// Process all connections
+		var allConnections = new List<JToken>();
+		
+		if (!activeData.IsNullOrEmpty)
+		{
+			var active = JObject.Parse(activeData!);
+			allConnections.AddRange((active["connections"] as JArray) ?? new JArray());
+		}
+		
+		if (!closedData.IsNullOrEmpty)
+		{
+			var closed = JObject.Parse(closedData!);
+			allConnections.AddRange((closed["connections"] as JArray) ?? new JArray());
+		}
+
+		foreach (var conn in allConnections)
+		{
+			var suspiciousReasons = new List<string>();
+			
+			// Check for suspicious patterns
+			var credibility = (double)(conn["credibility"] ?? 100);
+			var requestedPaths = conn["requestedPaths"] as JArray ?? new JArray();
+			var totalRequests = (int)(conn["totalRequests"] ?? 0);
+			var failedRequests = (int)(conn["failedRequests"] ?? 0);
+			var blacklistHits = (int)(conn["blacklistHits"] ?? 0);
+			var rateLimitHits = (int)(conn["rateLimitHits"] ?? 0);
+			var modSecurityBlocks = (int)(conn["modSecurityBlocks"] ?? 0);
+			
+			// Suspicious pattern checks
+			if (credibility < 50)
+				suspiciousReasons.Add($"Low credibility: {credibility:F1}%");
+			
+			if (blacklistHits > 0)
+				suspiciousReasons.Add($"Blacklist hits: {blacklistHits}");
+			
+			if (rateLimitHits > 5)
+				suspiciousReasons.Add($"Excessive rate limit hits: {rateLimitHits}");
+			
+			if (modSecurityBlocks > 0)
+				suspiciousReasons.Add($"ModSecurity blocks: {modSecurityBlocks}");
+			
+			if (totalRequests > 0 && ((double)failedRequests / totalRequests) > 0.5)
+				suspiciousReasons.Add($"High failure rate: {(double)failedRequests / totalRequests * 100:F1}%");
+			
+			// Check for scanning patterns
+			var scanPaths = requestedPaths.Where(p => 
+				p.ToString().Contains("admin", StringComparison.OrdinalIgnoreCase) ||
+				p.ToString().Contains("wp-", StringComparison.OrdinalIgnoreCase) ||
+				p.ToString().Contains(".php", StringComparison.OrdinalIgnoreCase) ||
+				p.ToString().Contains("config", StringComparison.OrdinalIgnoreCase) ||
+				p.ToString().Contains("backup", StringComparison.OrdinalIgnoreCase)
+			).Count();
+			
+			if (scanPaths > 3)
+				suspiciousReasons.Add($"Potential scanning: {scanPaths} suspicious paths");
+			
+			// Check for no user agent
+			if (string.IsNullOrEmpty(conn["userAgent"]?.ToString()))
+				suspiciousReasons.Add("No user agent");
+			
+			// If any suspicious reasons found, add to list
+			if (suspiciousReasons.Any())
+			{
+				suspiciousConnections.Add(new
+				{
+					ip = conn["ip"],
+					credibility = credibility,
+					reasons = suspiciousReasons,
+					totalRequests = totalRequests,
+					blockedRequests = conn["blockedRequests"],
+					failedRequests = failedRequests,
+					userAgent = conn["userAgent"],
+					active = conn["active"] ?? false,
+					connectedAt = conn["connectedAt"],
+					duration = conn["duration"],
+					requestedPaths = requestedPaths.Take(10) // Limit to 10 paths
+				});
+			}
+		}
+
+		// Sort by number of suspicious reasons (descending)
+		suspiciousConnections = suspiciousConnections
+			.OrderByDescending(x => ((dynamic)x).reasons.Count)
+			.ThenBy(x => ((dynamic)x).credibility)
+			.ToList();
+
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(JsonConvert.SerializeObject(new
+		{
+			timestamp = DateTime.UtcNow,
+			total = suspiciousConnections.Count,
+			suspiciousConnections = suspiciousConnections
+		}, Formatting.Indented));
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error retrieving suspicious connections: {ex.Message}");
+	}
+});
+
 app.Run();
 
