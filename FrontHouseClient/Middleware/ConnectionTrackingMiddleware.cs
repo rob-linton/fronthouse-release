@@ -20,12 +20,20 @@ namespace FrontHouseClient.Middleware
             _next = next;
             _logger = logger;
             _tracker = tracker;
+            Console.WriteLine("[ConnectionTrackingMiddleware] Middleware initialized");
         }
 
         public async Task InvokeAsync(HttpContext context)
         {
-            var connectionId = context.Connection.Id;
+            var connectionId = context.Connection.Id ?? Guid.NewGuid().ToString();
             var connectionInfo = _tracker.GetOrCreateConnection(connectionId, context);
+
+            // Store request start info
+            var requestStart = DateTime.UtcNow;
+            var initialRequestBodyPosition = context.Request.Body.CanSeek ? context.Request.Body.Position : 0;
+            var initialResponseBodyPosition = context.Response.Body.CanSeek ? context.Response.Body.Position : 0;
+
+            Console.WriteLine($"[ConnectionTrackingMiddleware] Processing request: {context.Request.Method} {context.Request.Path} from {connectionInfo.ClientIp}");
 
             // Track request start
             connectionInfo.TotalRequests++;
@@ -80,10 +88,36 @@ namespace FrontHouseClient.Middleware
                 {
                     connectionInfo.RequestedPaths.Add(requestPath);
                 }
+
+                // Calculate bytes transferred
+                if (context.Request.Body.CanSeek)
+                {
+                    var bytesReceived = context.Request.Body.Position - initialRequestBodyPosition;
+                    context.Items["BytesReceived"] = bytesReceived;
+                }
+                
+                if (context.Response.Body.CanSeek)
+                {
+                    var bytesSent = context.Response.Body.Position - initialResponseBodyPosition;
+                    context.Items["BytesSent"] = bytesSent;
+                }
+                
+                // Update connection with request info
+                _tracker.UpdateConnection(connectionId, context);
+                
+                var duration = (DateTime.UtcNow - requestStart).TotalMilliseconds;
+                Console.WriteLine($"[ConnectionTrackingMiddleware] Request completed: {context.Request.Method} {context.Request.Path} " +
+                                $"- Status: {context.Response.StatusCode} - Duration: {duration:F0}ms");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error in request pipeline");
+                Console.WriteLine($"[ConnectionTrackingMiddleware] Request failed: {context.Request.Method} {context.Request.Path} " +
+                                $"- Error: {ex.GetType().Name}: {ex.Message}");
+                
+                // Mark as failed request
+                context.Response.StatusCode = 500;
+                _tracker.UpdateConnection(connectionId, context);
+                
                 connectionInfo.FailedRequests++;
                 wasBlocked = true;
                 connectionInfo.BlockedRequests++;

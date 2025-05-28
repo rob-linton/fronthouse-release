@@ -15,6 +15,7 @@ namespace FrontHouseClient.Services
         public ConnectionTracker(ILogger<ConnectionTracker> logger)
         {
             _logger = logger;
+            Console.WriteLine("[ConnectionTracker] Service initialized");
         }
 
         public ConnectionInfo GetOrCreateConnection(string connectionId, HttpContext context)
@@ -24,10 +25,16 @@ namespace FrontHouseClient.Services
                 var connection = context.Connection;
                 var request = context.Request;
 
+                // Check for forwarded IP first
+                var clientIp = request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim()
+                    ?? request.Headers["X-Real-IP"].FirstOrDefault()
+                    ?? connection.RemoteIpAddress?.ToString() 
+                    ?? "unknown";
+
                 var connectionInfo = new ConnectionInfo
                 {
                     ConnectionId = id,
-                    ClientIp = connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    ClientIp = clientIp,
                     ClientPort = connection.RemotePort,
                     UserAgent = request.Headers["User-Agent"].FirstOrDefault(),
                     ConnectedAt = DateTime.UtcNow,
@@ -37,9 +44,89 @@ namespace FrontHouseClient.Services
                     TlsCipherSuite = GetCipherSuite(context)
                 };
 
-                _logger.LogInformation($"New connection tracked: {connectionInfo.ClientIp}:{connectionInfo.ClientPort}");
+                Console.WriteLine($"[ConnectionTracker] NEW CONNECTION: {clientIp}:{connection.RemotePort} - ID: {id}");
+                Console.WriteLine($"[ConnectionTracker]   User-Agent: {connectionInfo.UserAgent ?? "None"}");
+                Console.WriteLine($"[ConnectionTracker]   Protocol: {connectionInfo.Protocol}, TLS: {connectionInfo.TlsVersion ?? "None"}");
+                Console.WriteLine($"[ConnectionTracker]   Active connections: {_connections.Count(c => c.Value.IsActive) + 1}");
+                
+                _logger.LogInformation($"New connection tracked: {clientIp}:{connection.RemotePort}");
                 return connectionInfo;
             });
+        }
+
+        public void UpdateConnection(string connectionId, HttpContext context)
+        {
+            if (_connections.TryGetValue(connectionId, out var connectionInfo))
+            {
+                var path = context.Request.Path.ToString();
+                var method = context.Request.Method;
+                var statusCode = context.Response.StatusCode;
+                var wasBlocked = context.Items.ContainsKey("BlockedByBlacklist") && (bool)context.Items["BlockedByBlacklist"];
+                var wasRateLimited = context.Items.ContainsKey("RateLimited") && (bool)context.Items["RateLimited"];
+                var wasWafBlocked = context.Items.ContainsKey("WafBlocked") && (bool)context.Items["WafBlocked"];
+
+                // Update request counts
+                connectionInfo.TotalRequests++;
+                connectionInfo.RequestedPaths.Add(path);
+
+                // Update bytes
+                if (context.Items.TryGetValue("BytesReceived", out var bytesReceived))
+                    connectionInfo.BytesReceived += Convert.ToInt64(bytesReceived);
+                if (context.Items.TryGetValue("BytesSent", out var bytesSent))
+                    connectionInfo.BytesSent += Convert.ToInt64(bytesSent);
+
+                // Update status code counts
+                if (!connectionInfo.StatusCodeCounts.ContainsKey(statusCode))
+                    connectionInfo.StatusCodeCounts[statusCode] = 0;
+                connectionInfo.StatusCodeCounts[statusCode]++;
+
+                // Track blocking
+                if (wasBlocked || wasRateLimited || wasWafBlocked)
+                {
+                    connectionInfo.BlockedRequests++;
+                    Console.WriteLine($"[ConnectionTracker] BLOCKED REQUEST from {connectionInfo.ClientIp}: {method} {path}");
+                    
+                    if (wasBlocked)
+                    {
+                        connectionInfo.BlacklistHits++;
+                        Console.WriteLine($"[ConnectionTracker]   Reason: Blacklist hit");
+                    }
+                    if (wasRateLimited)
+                    {
+                        connectionInfo.RateLimitHits++;
+                        Console.WriteLine($"[ConnectionTracker]   Reason: Rate limit exceeded");
+                    }
+                    if (wasWafBlocked)
+                    {
+                        connectionInfo.ModSecurityBlocks++;
+                        Console.WriteLine($"[ConnectionTracker]   Reason: WAF/ModSecurity block");
+                    }
+                }
+                else if (statusCode >= 400)
+                {
+                    connectionInfo.FailedRequests++;
+                    Console.WriteLine($"[ConnectionTracker] FAILED REQUEST from {connectionInfo.ClientIp}: {method} {path} - Status: {statusCode}");
+                }
+                else
+                {
+                    connectionInfo.AllowedRequests++;
+                    if (connectionInfo.TotalRequests % 10 == 0) // Log every 10th allowed request
+                    {
+                        Console.WriteLine($"[ConnectionTracker] Allowed requests from {connectionInfo.ClientIp}: {connectionInfo.AllowedRequests} total");
+                    }
+                }
+
+                // Log credibility updates
+                if (connectionInfo.TotalRequests % 5 == 0) // Log credibility every 5 requests
+                {
+                    Console.WriteLine($"[ConnectionTracker] {connectionInfo.ClientIp} - Credibility: {connectionInfo.CredibilityScore:F1}% " +
+                                    $"(Total: {connectionInfo.TotalRequests}, Blocked: {connectionInfo.BlockedRequests}, Failed: {connectionInfo.FailedRequests})");
+                }
+            }
+            else
+            {
+                Console.WriteLine($"[ConnectionTracker] WARNING: Update requested for unknown connection: {connectionId}");
+            }
         }
 
         public void MarkConnectionClosed(string connectionId)
@@ -48,18 +135,36 @@ namespace FrontHouseClient.Services
             {
                 connection.IsActive = false;
                 connection.DisconnectedAt = DateTime.UtcNow;
-                _logger.LogInformation($"Connection closed: {connection.ClientIp}:{connection.ClientPort}");
+                
+                var duration = (connection.DisconnectedAt.Value - connection.ConnectedAt).TotalSeconds;
+                Console.WriteLine($"[ConnectionTracker] CONNECTION CLOSED: {connection.ClientIp}:{connection.ClientPort} - ID: {connectionId}");
+                Console.WriteLine($"[ConnectionTracker]   Duration: {duration:F1}s");
+                Console.WriteLine($"[ConnectionTracker]   Total Requests: {connection.TotalRequests} " +
+                                $"(Allowed: {connection.AllowedRequests}, Blocked: {connection.BlockedRequests}, Failed: {connection.FailedRequests})");
+                Console.WriteLine($"[ConnectionTracker]   Final Credibility: {connection.CredibilityScore:F1}%");
+                Console.WriteLine($"[ConnectionTracker]   Bytes: Received={connection.BytesReceived:N0}, Sent={connection.BytesSent:N0}");
+                Console.WriteLine($"[ConnectionTracker]   Active connections remaining: {_connections.Count(c => c.Value.IsActive)}");
+                
+                _logger.LogInformation($"Connection closed: {connection.ClientIp}:{connection.ClientPort} after {duration:F1}s");
+            }
+            else
+            {
+                Console.WriteLine($"[ConnectionTracker] WARNING: Attempted to close unknown connection: {connectionId}");
             }
         }
 
         public IEnumerable<ConnectionInfo> GetActiveConnections()
         {
-            return _connections.Values.Where(c => c.IsActive).ToList();
+            var activeConnections = _connections.Values.Where(c => c.IsActive).ToList();
+            Console.WriteLine($"[ConnectionTracker] Retrieving {activeConnections.Count} active connections for reporting");
+            return activeConnections;
         }
 
         public IEnumerable<ConnectionInfo> GetAllConnections()
         {
-            return _connections.Values.ToList();
+            var allConnections = _connections.Values.ToList();
+            Console.WriteLine($"[ConnectionTracker] Retrieving all {allConnections.Count} connections");
+            return allConnections;
         }
 
         public IEnumerable<ConnectionInfo> GetAndRemoveClosedConnections()
@@ -79,7 +184,16 @@ namespace FrontHouseClient.Services
 
             foreach (var key in keysToRemove)
             {
-                _connections.TryRemove(key, out _);
+                if (_connections.TryRemove(key, out var removed))
+                {
+                    Console.WriteLine($"[ConnectionTracker] Removed old closed connection: {removed.ClientIp}:{removed.ClientPort}");
+                }
+            }
+
+            if (closedConnections.Any())
+            {
+                Console.WriteLine($"[ConnectionTracker] Retrieved and removed {closedConnections.Count} closed connections for reporting");
+                Console.WriteLine($"[ConnectionTracker]   Total connections in memory: {_connections.Count}");
             }
 
             return closedConnections;

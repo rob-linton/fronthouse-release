@@ -25,6 +25,19 @@ public class ProxyMiddleware
 
 	public async Task Invoke(HttpContext context)
 	{
+		var path = context.Request.Path.ToString();
+		var ip = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
+		
+		Console.WriteLine($"\n[ProxyMiddleware] ====== NEW REQUEST ======");
+		Console.WriteLine($"[ProxyMiddleware] {context.Request.Method} {path} from {ip}");
+		Console.WriteLine($"[ProxyMiddleware] User-Agent: {context.Request.Headers["User-Agent"].FirstOrDefault() ?? "None"}");
+		
+		if (context.Request.Headers.TryGetValue("X-Forwarded-For", out var forwardedFor))
+		{
+			ip = forwardedFor.FirstOrDefault()?.Split(',')[0].Trim() ?? ip;
+			Console.WriteLine($"[ProxyMiddleware] X-Forwarded-For: {ip}");
+		}
+		
 		var route = ProxyConfig.Current?.Routes.FirstOrDefault(r => r.CompiledRegex.IsMatch(context.Request.Path));
 		if (route == null)
 		{
@@ -47,9 +60,6 @@ public class ProxyMiddleware
 			return;
 		}
 
-		var ip = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
-		var path = context.Request.Path.ToString();
-		
 		IDatabase? redis = null;
 		try
 		{
@@ -82,12 +92,20 @@ public class ProxyMiddleware
 			total = 1; blockedCount = 0;
 		}
 		double credibility = 1.0 - (double)blockedCount / total;
+		
+		Console.WriteLine($"[ProxyMiddleware] IP Credibility: {credibility:P0} (Total: {total}, Blocked: {blockedCount})");
+		
 		double blockThreshold = EnvHelper.GetDouble("BLOCK_THRESHOLD", 0.5);
 
 		// 🔒 Rate limiting check
 		var (isLimited, limitInfo) = await RateLimiter.IsLimitedAsync(ip, path);
 		if (isLimited)
 		{
+			context.Items["RateLimited"] = true;
+			Console.WriteLine($"[ProxyMiddleware] RATE LIMITED: {ip} - Path: {path}");
+			Console.WriteLine($"[ProxyMiddleware]   Type: {limitInfo!.Type} - Current: {limitInfo.Current}/{limitInfo.Limit}");
+			Console.WriteLine($"[ProxyMiddleware]   Reset at: {limitInfo.ResetAt}");
+			
 			context.Response.StatusCode = 429;
 			context.Response.Headers.Append("X-RateLimit-Type", limitInfo!.Type);
 			context.Response.Headers.Append("X-RateLimit-Limit", limitInfo.Limit.ToString());
@@ -114,10 +132,19 @@ public class ProxyMiddleware
 		{
 			bool penalize = decision == BlockDecision.BlockDueToBlacklist;
 			
+			Console.WriteLine($"[ProxyMiddleware] BLOCKED: {ip} - Path: {path}");
+			Console.WriteLine($"[ProxyMiddleware]   Decision: {decision}");
+			Console.WriteLine($"[ProxyMiddleware]   Credibility: {credibility:P0}");
+			
 			// Add this line to set the context item
 			if (penalize)
 			{
 				context.Items["BlockedByBlacklist"] = true;
+				Console.WriteLine($"[ProxyMiddleware]   Reason: IP is blacklisted (penalized)");
+			}
+			else
+			{
+				Console.WriteLine($"[ProxyMiddleware]   Reason: Path/URL pattern blocked");
 			}
 			
 			await TrackIpAsync(ip, blocked: penalize);
@@ -237,19 +264,19 @@ public class ProxyMiddleware
 		}
 
 		// Get the client's IP address
-		var clientIp = context.Connection.RemoteIpAddress?.MapToIPv4().ToString() ?? "unknown";
+		// Remove the duplicate declaration since we already have 'ip' variable
 
 		// Append X-Real-IP header
 		if (requestMessage.Headers.Contains("X-Real-IP"))
 		{
 			var existingValues = requestMessage.Headers.GetValues("X-Real-IP").ToList();
-			existingValues.Add(clientIp);
+			existingValues.Add(ip);
 			requestMessage.Headers.Remove("X-Real-IP");
 			requestMessage.Headers.TryAddWithoutValidation("X-Real-IP", existingValues);
 		}
 		else
 		{
-			requestMessage.Headers.TryAddWithoutValidation("X-Real-IP", clientIp);
+			requestMessage.Headers.TryAddWithoutValidation("X-Real-IP", ip);
 		}
 
 		// set the host
@@ -345,6 +372,11 @@ public class ProxyMiddleware
 		// Add WAF blocking logic
 		if (!requestOK)
 		{
+			context.Items["WafBlocked"] = true;
+			Console.WriteLine($"[ProxyMiddleware] WAF BLOCKED: {ip} - Path: {path}");
+			Console.WriteLine($"[ProxyMiddleware]   WAF Response Status: {responseWafMessage?.StatusCode}");
+			Console.WriteLine($"[ProxyMiddleware]   WAF Headers: {string.Join(", ", responseWafMessage?.Headers.Select(h => $"{h.Key}={h.Value.FirstOrDefault()}") ?? Enumerable.Empty<string>())}");
+			
 			context.Response.Headers["X-ModSecurity-Block"] = "true";
 			context.Response.StatusCode = 403;
 			await context.Response.WriteAsync("Blocked by WAF");
