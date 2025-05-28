@@ -58,6 +58,7 @@ public class SlackCommandRouter : ControllerBase
 			"fh-credibility" => await HandleCredibility(payload, parts),
 			"fh-blocked-ips" => await HandleBlockedIps(payload, parts),
 			"fh-suspicious" => await HandleSuspicious(payload, parts),
+			"fh-ip-stats" => await HandleIpStats(payload, parts),
 			"fh-help" => await HandleHelp(payload),
 			_ => Ok("Unknown command.")
 		};
@@ -680,7 +681,7 @@ public class SlackCommandRouter : ControllerBase
 			new { type = "divider" },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:key: Tenant Access*\n`/fh-link <key> <token>` – Link yourself\n`/fh-unlink <key>` – Unlink\n`/fh-mytenants` – List tenants" } },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:computer: WAF Ops*\n`/fh-ping [key]` – Ping\n`/fh-status [key]` – Status\n`/fh-block [key] <ip>` – Block IP\n`/fh-unblock [key] <ip>` – Unblock IP" } },
-			new { type = "section", text = new { type = "mrkdwn", text = "*:chart_with_upwards_trend: Connection Analytics*\n`/fh-connections [key]` – Active connections\n`/fh-metrics [key]` – Connection metrics\n`/fh-credibility [key]` – IP credibility scores\n`/fh-blocked-ips [key] [threshold]` – Blocked IPs\n`/fh-suspicious [key]` – Suspicious connections" } },
+			new { type = "section", text = new { type = "mrkdwn", text = "*:chart_with_upwards_trend: Connection Analytics*\n`/fh-connections [key]` – Active connections\n`/fh-metrics [key]` – Connection metrics\n`/fh-credibility [key]` – IP credibility scores\n`/fh-blocked-ips [key] [threshold]` – Blocked IPs\n`/fh-suspicious [key]` – Suspicious connections\n`/fh-ip-stats [key]` – All IP statistics" } },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:loudspeaker: Channels*\n`/fh-setchannel <key> messages|logs` – Link this channel\n`/fh-showchannels <key>` – Show linked channels" } },
 			new { type = "section", text = new { type = "mrkdwn", text = "*:busts_in_silhouette: Users*\n`/fh-tenantusers <key>` – List users linked to a tenant" } },
 			new { type = "divider" },
@@ -861,6 +862,98 @@ public class SlackCommandRouter : ControllerBase
 
 		await SlackChannelHelper.PostToSlackChannel(_httpClientFactory.CreateClient(), channelId, text, _config["SLACK_BOT_TOKEN"]!);
 		return true;
+	}
+
+	private async Task<IActionResult> HandleIpStats(SlackCommandPayload payload, string[] args)
+	{
+		if (payload.UserId == null)
+			return Ok("Missing user id.");
+		if (payload.ResponseUrl == null)
+			return Ok("Missing response url.");
+		
+		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
+			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
+		if (key == null) return Ok();
+
+		var token = await GetTokenForSlackUser(payload.UserId, key);
+		if (token == null) return Ok("Access denied.");
+
+		var client = _httpClientFactory.CreateClient();
+		client.DefaultRequestHeaders.Add("X-API-Key", key);
+		client.DefaultRequestHeaders.Add("X-API-Token", token);
+
+		try
+		{
+			var resp = await client.GetAsync($"{_apiBaseUrl}/connections/all-ips/{key}");
+			if (!resp.IsSuccessStatusCode)
+				return Ok("Failed to fetch IP statistics.");
+
+			var json = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+			var summary = json.GetProperty("summary");
+			var ips = json.GetProperty("ips");
+			
+			var blocks = new List<object>
+			{
+				new { type = "section", text = new { type = "mrkdwn", text = $":globe_with_meridians: *All IP Statistics for `{key}`*" } },
+				new { type = "divider" },
+				new
+				{
+					type = "section",
+					fields = new[]
+					{
+						new { type = "mrkdwn", text = $"*Total IPs:*\n{summary.GetProperty("totalIps").GetInt32()}" },
+						new { type = "mrkdwn", text = $"*Blocked IPs:*\n{summary.GetProperty("blockedIps").GetInt32()}" },
+						new { type = "mrkdwn", text = $"*Active IPs:*\n{summary.GetProperty("activeIps").GetInt32()}" },
+						new { type = "mrkdwn", text = $"*Avg Credibility:*\n{summary.GetProperty("averageCredibility").GetDouble():F1}%" },
+						new { type = "mrkdwn", text = $"*Total Requests:*\n{summary.GetProperty("totalRequests").GetInt64():N0}" },
+						new { type = "mrkdwn", text = $"*Total Blocked:*\n{summary.GetProperty("totalBlocked").GetInt64():N0}" }
+					}
+				},
+				new { type = "divider" },
+				new { type = "section", text = new { type = "mrkdwn", text = "*:chart_with_downwards_trend: Top IPs by Request Volume:*" } }
+			};
+
+			// Show top 15 IPs by request volume
+			var topIps = ips.EnumerateArray().Take(15).ToList();
+			foreach (var ipData in topIps)
+			{
+				var ip = ipData.GetProperty("ip").GetString();
+				var totalReqs = ipData.GetProperty("totalRequests").GetInt64();
+				var blockedReqs = ipData.GetProperty("blockedRequests").GetInt64();
+				var badReqs = ipData.GetProperty("badRequests").GetInt64();
+				var credibility = ipData.GetProperty("credibility").GetDouble();
+				var blockRate = ipData.GetProperty("blockRate").GetDouble();
+				var isBlocked = ipData.GetProperty("isBlocked").GetBoolean();
+				var activeConns = ipData.GetProperty("activeConnections").GetInt32();
+				
+				var credIcon = credibility >= 80 ? ":white_check_mark:" : credibility >= 50 ? ":warning:" : ":x:";
+				var blockedIcon = isBlocked ? ":no_entry:" : "";
+				var activeIcon = activeConns > 0 ? ":green_circle:" : "";
+				
+				var text = $"{credIcon} {blockedIcon} {activeIcon} *{ip}*\n" +
+						   $"Total: {totalReqs:N0} | Blocked: {blockedReqs:N0} | Bad: {badReqs:N0}\n" +
+						   $"Credibility: {credibility:F1}% | Block Rate: {blockRate:F1}%";
+				
+				blocks.Add(new
+				{
+					type = "section",
+					text = new { type = "mrkdwn", text = text }
+				});
+			}
+			
+			if (summary.GetProperty("totalIps").GetInt32() > 15)
+			{
+				blocks.Add(new { type = "context", elements = new[] { new { type = "mrkdwn", text = $"_Showing 15 of {summary.GetProperty("totalIps").GetInt32()} IPs_" } } });
+			}
+
+			await PostSlackResponse(payload.ResponseUrl, new { response_type = "ephemeral", blocks });
+			return Ok();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError(ex, "Failed to fetch IP statistics");
+			return Ok("Failed to fetch IP statistics.");
+		}
 	}
 
 }

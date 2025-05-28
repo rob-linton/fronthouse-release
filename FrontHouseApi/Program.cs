@@ -1443,5 +1443,220 @@ app.MapGet("/status", async (HttpContext context) =>
 	}
 });
 
+// Get all IPs with connection statistics
+app.MapGet("/connections/all-ips/{key}", async (HttpContext context, string key) =>
+{
+	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
+	var db = redis.GetDatabase();
+	
+	try
+	{
+		var ipStats = new Dictionary<string, dynamic>();
+		
+		// 1. Get data from connection tracking (active + closed)
+		var activeKey = $"{key}:data:connections-active";
+		var closedKey = $"{key}:data:connections-closed";
+		
+		var activeData = await db.StringGetAsync(activeKey);
+		var closedData = await db.StringGetAsync(closedKey);
+		
+		// Process active connections
+		if (!activeData.IsNullOrEmpty)
+		{
+			var active = JObject.Parse(activeData!);
+			var connections = active["connections"] as JArray ?? new JArray();
+			
+			foreach (var conn in connections)
+			{
+				var ip = conn["ip"]?.ToString() ?? "unknown";
+				if (!ipStats.ContainsKey(ip))
+				{
+					ipStats[ip] = new
+					{
+						ip = ip,
+						totalConnections = 0,
+						activeConnections = 0,
+						totalRequests = 0,
+						blockedRequests = 0,
+						failedRequests = 0,
+						credibility = 100.0,
+						isBlocked = false,
+						lastSeen = DateTime.MinValue
+					};
+				}
+				
+				dynamic stats = ipStats[ip];
+				stats.totalConnections += 1;
+				stats.activeConnections += 1;
+				stats.totalRequests += (int)(conn["totalRequests"] ?? 0);
+				stats.blockedRequests += (int)(conn["blockedRequests"] ?? 0);
+				stats.failedRequests += (int)(conn["failedRequests"] ?? 0);
+				stats.credibility = (double)(conn["credibility"] ?? 100);
+				
+				var connectedAt = conn["connectedAt"]?.Value<DateTime>() ?? DateTime.MinValue;
+				if (connectedAt > stats.lastSeen)
+					stats.lastSeen = connectedAt;
+			}
+		}
+		
+		// Process closed connections
+		if (!closedData.IsNullOrEmpty)
+		{
+			var closed = JObject.Parse(closedData!);
+			var connections = closed["connections"] as JArray ?? new JArray();
+			
+			foreach (var conn in connections)
+			{
+				var ip = conn["ip"]?.ToString() ?? "unknown";
+				if (!ipStats.ContainsKey(ip))
+				{
+					ipStats[ip] = new
+					{
+						ip = ip,
+						totalConnections = 0,
+						activeConnections = 0,
+						totalRequests = 0,
+						blockedRequests = 0,
+						failedRequests = 0,
+						credibility = 100.0,
+						isBlocked = false,
+						lastSeen = DateTime.MinValue
+					};
+				}
+				
+				dynamic stats = ipStats[ip];
+				stats.totalConnections += 1;
+				stats.totalRequests += (int)(conn["totalRequests"] ?? 0);
+				stats.blockedRequests += (int)(conn["blockedRequests"] ?? 0);
+				stats.failedRequests += (int)(conn["failedRequests"] ?? 0);
+				
+				// Recalculate credibility based on total stats
+				if (stats.totalRequests > 0)
+				{
+					stats.credibility = ((double)(stats.totalRequests - stats.blockedRequests) / stats.totalRequests) * 100;
+				}
+				
+				var connectedAt = conn["connectedAt"]?.Value<DateTime>() ?? DateTime.MinValue;
+				if (connectedAt > stats.lastSeen)
+					stats.lastSeen = connectedAt;
+			}
+		}
+		
+		// 2. Also check legacy Redis keys for any IPs not in connection data
+		var pattern = $"{key}:req:total:*";
+		var server = redis.GetServer(redis.GetEndPoints().First());
+		var keys = server.Keys(pattern: pattern);
+		
+		foreach (var totalKey in keys)
+		{
+			var ip = totalKey.ToString().Split(':').Last();
+			var blockedKey = $"{key}:req:blocked:{ip}";
+			
+			var total = (long)(await db.StringGetAsync(totalKey));
+			var blocked = (long)(await db.StringGetAsync(blockedKey));
+			
+			if (!ipStats.ContainsKey(ip))
+			{
+				ipStats[ip] = new
+				{
+					ip = ip,
+					totalConnections = 0,
+					activeConnections = 0,
+					totalRequests = total,
+					blockedRequests = blocked,
+					failedRequests = 0,
+					credibility = total > 0 ? ((double)(total - blocked) / total) * 100 : 100,
+					isBlocked = false,
+					lastSeen = DateTime.MinValue,
+					source = "legacy"
+				};
+			}
+			else
+			{
+				// Update with legacy data if it has more requests
+				dynamic stats = ipStats[ip];
+				if (total > stats.totalRequests)
+				{
+					stats.totalRequests = total;
+					stats.blockedRequests = blocked;
+					stats.credibility = total > 0 ? ((double)(total - blocked) / total) * 100 : 100;
+				}
+			}
+		}
+		
+		// 3. Check blocked IPs
+		var blockedIps = await db.SetMembersAsync("blacklist:ips");
+		foreach (var blockedIp in blockedIps)
+		{
+			var ip = blockedIp.ToString();
+			if (ipStats.ContainsKey(ip))
+			{
+				ipStats[ip].isBlocked = true;
+			}
+			else
+			{
+				ipStats[ip] = new
+				{
+					ip = ip,
+					totalConnections = 0,
+					activeConnections = 0,
+					totalRequests = 0,
+					blockedRequests = 0,
+					failedRequests = 0,
+					credibility = 0.0,
+					isBlocked = true,
+					lastSeen = DateTime.MinValue,
+					source = "blocklist_only"
+				};
+			}
+		}
+		
+		// Convert to list and sort
+		var sortedIps = ipStats.Values
+			.Select(x => new
+			{
+				ip = x.ip,
+				totalConnections = x.totalConnections,
+				activeConnections = x.activeConnections,
+				totalRequests = x.totalRequests,
+				blockedRequests = x.blockedRequests,
+				failedRequests = x.failedRequests,
+				badRequests = x.blockedRequests + x.failedRequests, // Combined bad requests
+				credibility = Math.Round(x.credibility, 2),
+				blockRate = x.totalRequests > 0 ? Math.Round(((double)x.blockedRequests / x.totalRequests) * 100, 2) : 0,
+				isBlocked = x.isBlocked,
+				lastSeen = x.lastSeen == DateTime.MinValue ? null : (DateTime?)x.lastSeen,
+				source = x.source ?? "connection_tracking"
+			})
+			.OrderByDescending(x => x.totalRequests)
+			.ToList();
+		
+		// Add summary statistics
+		var summary = new
+		{
+			totalIps = sortedIps.Count,
+			blockedIps = sortedIps.Count(x => x.isBlocked),
+			activeIps = sortedIps.Count(x => x.activeConnections > 0),
+			totalRequests = sortedIps.Sum(x => x.totalRequests),
+			totalBlocked = sortedIps.Sum(x => x.blockedRequests),
+			totalFailed = sortedIps.Sum(x => x.failedRequests),
+			averageCredibility = sortedIps.Any() ? sortedIps.Average(x => x.credibility) : 100.0
+		};
+
+		context.Response.ContentType = "application/json";
+		await context.Response.WriteAsync(JsonConvert.SerializeObject(new
+		{
+			timestamp = DateTime.UtcNow,
+			summary = summary,
+			ips = sortedIps
+		}, Formatting.Indented));
+	}
+	catch (Exception ex)
+	{
+		context.Response.StatusCode = 500;
+		await context.Response.WriteAsync($"Error retrieving IP statistics: {ex.Message}");
+	}
+});
+
 app.Run();
 
