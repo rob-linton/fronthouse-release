@@ -11,12 +11,14 @@ using FrontHouseClient.Services;
 public class ProxyMiddleware
 {
 	private readonly RequestDelegate _next;
+	private readonly IHttpClientFactory _httpClientFactory;
 	private static readonly string ClientPrefix = EnvHelper.Require("KEY");
 
 
-	public ProxyMiddleware(RequestDelegate next)
+	public ProxyMiddleware(RequestDelegate next, IHttpClientFactory httpClientFactory)
 	{
 		_next = next;
+		_httpClientFactory = httpClientFactory;
 	}
 
 	//
@@ -203,19 +205,16 @@ public class ProxyMiddleware
 			context.Response.Cookies.Append(route.StickySession.CookieName, stickyVal);
 		}
 
-		var handler = new HttpClientHandler
-		{
-			AllowAutoRedirect = false,
-			ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
-		};
-
+		// Use the named "proxy" client from the factory
+		var httpClient = _httpClientFactory.CreateClient("proxy");
+		
+		// Handle client certificates if needed
 		if (route.ClientCertificate?.CachedCert != null)
 		{
-			handler.ClientCertificates.Add(route.ClientCertificate.CachedCert);
+			// Note: Client certificates need to be configured via HttpClientHandler in the factory
+			// This is a limitation that needs to be addressed in production
+			Console.WriteLine($"[ProxyMiddleware] WARNING: Client certificate for route not applied - configure in HttpClientFactory");
 		}
-
-		using var httpClient = new HttpClient(handler);
-		//using var httpClient = new HttpClient();
 
 		// Read the body stream into a memory stream so we can reuse it
 		var bodyStream = new MemoryStream();

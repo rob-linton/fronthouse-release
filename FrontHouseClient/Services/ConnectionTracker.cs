@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using System.Threading;
 
 namespace FrontHouseClient.Services
 {
@@ -13,16 +14,21 @@ namespace FrontHouseClient.Services
     /// this tracks all activity from an IP address within a time window.
     /// A "session" is considered active if there has been a request within the last 5 minutes.
     /// </summary>
-    public class ConnectionTracker
+    public class ConnectionTracker : IDisposable
     {
         private readonly ConcurrentDictionary<string, ConnectionInfo> _connections = new();
         private readonly ILogger<ConnectionTracker> _logger;
+        private readonly Timer _cleanupTimer;
         private const int SESSION_TIMEOUT_MINUTES = 5; // Consider a session closed after 5 minutes of inactivity
+        private const int OLD_SESSION_CLEANUP_HOURS = 1; // Remove sessions older than 1 hour
 
         public ConnectionTracker(ILogger<ConnectionTracker> logger)
         {
             _logger = logger;
             Console.WriteLine("[ConnectionTracker] Service initialized - tracking IP sessions with 5-minute timeout");
+            
+            // Set up periodic cleanup every 10 minutes
+            _cleanupTimer = new Timer(CleanupOldSessions, null, TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10));
         }
 
         public ConnectionInfo GetOrCreateConnection(string connectionId, HttpContext context)
@@ -317,6 +323,75 @@ namespace FrontHouseClient.Services
             {
                 return null;
             }
+        }
+
+        private void CleanupOldSessions(object? state)
+        {
+            try
+            {
+                var now = DateTime.UtcNow;
+                var oldThreshold = TimeSpan.FromHours(OLD_SESSION_CLEANUP_HOURS);
+                var removedCount = 0;
+                var markedInactiveCount = 0;
+                var keysToRemove = new List<string>();
+
+                Console.WriteLine($"[ConnectionTracker] Starting periodic cleanup of old sessions (threshold: {OLD_SESSION_CLEANUP_HOURS} hours)");
+
+                foreach (var kvp in _connections)
+                {
+                    // For inactive sessions, check if they're old enough to remove completely
+                    if (!kvp.Value.IsActive && kvp.Value.DisconnectedAt.HasValue)
+                    {
+                        var timeSinceClosed = now - kvp.Value.DisconnectedAt.Value;
+                        if (timeSinceClosed > oldThreshold)
+                        {
+                            keysToRemove.Add(kvp.Key);
+                        }
+                    }
+                    // For active sessions that haven't had activity in over an hour, mark as inactive
+                    else if (kvp.Value.IsActive)
+                    {
+                        var timeSinceActivity = now - kvp.Value.LastActivityAt;
+                        if (timeSinceActivity > oldThreshold)
+                        {
+                            kvp.Value.IsActive = false;
+                            kvp.Value.DisconnectedAt = now;
+                            markedInactiveCount++;
+                            Console.WriteLine($"[ConnectionTracker] Marking stale session as inactive: {kvp.Value.ClientIp} (last activity: {timeSinceActivity.TotalMinutes:F1} minutes ago)");
+                        }
+                    }
+                }
+
+                // Remove old sessions
+                foreach (var key in keysToRemove)
+                {
+                    if (_connections.TryRemove(key, out var removed))
+                    {
+                        removedCount++;
+                        var sessionDuration = (removed.DisconnectedAt!.Value - removed.ConnectedAt).TotalMinutes;
+                        Console.WriteLine($"[ConnectionTracker] Removed old session: {removed.ClientIp} (duration: {sessionDuration:F1} minutes, requests: {removed.TotalRequests})");
+                    }
+                }
+
+                if (removedCount > 0 || markedInactiveCount > 0)
+                {
+                    Console.WriteLine($"[ConnectionTracker] Cleanup complete:");
+                    Console.WriteLine($"[ConnectionTracker]   Marked inactive: {markedInactiveCount} sessions");
+                    Console.WriteLine($"[ConnectionTracker]   Removed: {removedCount} old sessions");
+                    Console.WriteLine($"[ConnectionTracker]   Total sessions in memory: {_connections.Count}");
+                    Console.WriteLine($"[ConnectionTracker]   Active sessions: {_connections.Count(c => c.Value.IsActive)}");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error during old session cleanup");
+                Console.WriteLine($"[ConnectionTracker] ERROR during cleanup: {ex.Message}");
+            }
+        }
+
+        public void Dispose()
+        {
+            _cleanupTimer.Dispose();
         }
     }
 } 

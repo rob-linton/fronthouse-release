@@ -49,6 +49,36 @@ try
 		client.Timeout = TimeSpan.FromSeconds(10);
 	});
 	
+	// Add HttpClient for ProxyMiddleware with proper configuration
+	builder.Services.AddHttpClient("proxy", client =>
+	{
+		client.Timeout = TimeSpan.FromSeconds(30);
+		client.DefaultRequestHeaders.Add("User-Agent", "FrontHouse-Proxy/1.0");
+	})
+	.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+	{
+		AllowAutoRedirect = false,
+		ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
+		MaxConnectionsPerServer = 100
+	});
+	
+	// Add health checks
+	builder.Services.AddHealthChecks()
+		.AddCheck("self", () => Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy())
+		.AddCheck("redis", () =>
+		{
+			try
+			{
+				var db = ProxyConfig.RedisConnection?.GetDatabase();
+				db?.Ping();
+				return Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Healthy();
+			}
+			catch
+			{
+				return Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult.Unhealthy("Redis connection failed");
+			}
+		}, tags: new[] { "ready" });
+	
 	// Add Connection Tracking services
 	builder.Services.AddSingleton<ConnectionTracker>();
 	builder.Services.AddHostedService<ConnectionDataReporterService>();
@@ -68,6 +98,24 @@ try
 	builder.Logging.AddFilter("Grpc", LogLevel.Warning);
 	builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning);
 	builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
+	
+	// Add structured JSON logging
+	builder.Logging.ClearProviders();
+	builder.Logging.AddJsonConsole(options =>
+	{
+		options.IncludeScopes = true;
+		options.TimestampFormat = "yyyy-MM-dd HH:mm:ss ";
+		options.JsonWriterOptions = new System.Text.Json.JsonWriterOptions
+		{
+			Indented = false
+		};
+	});
+	
+	// Also keep console logging for development
+	if (builder.Environment.IsDevelopment())
+	{
+		builder.Logging.AddConsole();
+	}
 
 	builder.WebHost.ConfigureKestrel(options =>
 	{
@@ -125,6 +173,13 @@ try
 
 	app.MapControllers();
 	app.MapGrpcHealthChecksService();
+	
+	// Add HTTP health check endpoints
+	app.MapHealthChecks("/health");
+	app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+	{
+		Predicate = check => check.Tags.Contains("ready")
+	});
 
 	Helpers.StartPeriodicConfigCheck(logger);
 
