@@ -1695,53 +1695,45 @@ app.MapGet("/connections/all-ips/{key}", async (HttpContext context, string key)
 		}
 		
 		// 2. Also check legacy Redis keys for any IPs not in connection data
-		try
+		var pattern = $"{key}:req:total:*";
+		var server = redis.GetServer(redis.GetEndPoints().First());
+		var keys = server.Keys(pattern: pattern);
+		
+		foreach (var totalKey in keys)
 		{
-			var pattern = $"{key}:req:total:*";
-			var server = redis.GetServer(redis.GetEndPoints().First());
-			var keys = server.Keys(pattern: pattern);
+			var ip = totalKey.ToString().Split(':').Last();
+			var blockedKey = $"{key}:req:blocked:{ip}";
 			
-			foreach (var totalKey in keys)
+			var total = (long)(await db.StringGetAsync(totalKey));
+			var blocked = (long)(await db.StringGetAsync(blockedKey));
+			
+			if (!ipStats.ContainsKey(ip))
 			{
-				var ip = totalKey.ToString().Split(':').Last();
-				var blockedKey = $"{key}:req:blocked:{ip}";
-				
-				var total = (long)(await db.StringGetAsync(totalKey));
-				var blocked = (long)(await db.StringGetAsync(blockedKey));
-				
-				if (!ipStats.ContainsKey(ip))
+				ipStats[ip] = new
 				{
-					ipStats[ip] = new
-					{
-						ip = ip,
-						totalConnections = 0,
-						activeConnections = 0,
-						totalRequests = total,
-						blockedRequests = blocked,
-						failedRequests = 0,
-						credibility = total > 0 ? ((double)(total - blocked) / total) * 100 : 100,
-						isBlocked = false,
-						lastSeen = DateTime.MinValue,
-						source = "legacy"
-					};
-				}
-				else
+					ip = ip,
+					totalConnections = 0,
+					activeConnections = 0,
+					totalRequests = total,
+					blockedRequests = blocked,
+					failedRequests = 0,
+					credibility = total > 0 ? ((double)(total - blocked) / total) * 100 : 100,
+					isBlocked = false,
+					lastSeen = DateTime.MinValue,
+					source = "legacy"
+				};
+			}
+			else
+			{
+				// Update with legacy data if it has more requests
+				dynamic stats = ipStats[ip];
+				if (total > stats.totalRequests)
 				{
-					// Update with legacy data if it has more requests
-					dynamic stats = ipStats[ip];
-					if (total > stats.totalRequests)
-					{
-						stats.totalRequests = total;
-						stats.blockedRequests = blocked;
-						stats.credibility = total > 0 ? ((double)(total - blocked) / total) * 100 : 100;
-					}
+					stats.totalRequests = total;
+					stats.blockedRequests = blocked;
+					stats.credibility = total > 0 ? ((double)(total - blocked) / total) * 100 : 100;
 				}
 			}
-		}
-		catch (Exception legacyEx)
-		{
-			// Log but don't fail - legacy keys might not be accessible
-			Console.WriteLine($"[WARNING] Could not scan legacy Redis keys: {legacyEx.Message}");
 		}
 		
 		// 3. Check blocked IPs
