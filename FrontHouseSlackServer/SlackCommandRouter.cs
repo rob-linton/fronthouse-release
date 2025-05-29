@@ -463,7 +463,7 @@ public class SlackCommandRouter : ControllerBase
 				
 				var statusIcon = status switch
 				{
-					"active" => ":green_circle:",
+					"active" => ":zap:",
 					"closed" => ":black_circle:",
 					"mixed" => ":yellow_circle:",
 					_ => ""
@@ -928,7 +928,7 @@ public class SlackCommandRouter : ControllerBase
 				
 				var credIcon = credibility >= 80 ? ":white_check_mark:" : credibility >= 50 ? ":warning:" : ":x:";
 				var blockedIcon = isBlocked ? ":no_entry:" : "";
-				var activeIcon = activeConns > 0 ? ":green_circle:" : "";
+				var activeIcon = activeConns > 0 ? ":zap:" : "";
 				
 				var text = $"{credIcon} {blockedIcon} {activeIcon} *{ip}*\n" +
 						   $"Total: {totalReqs:N0} | Blocked: {blockedReqs:N0} | Bad: {badReqs:N0}\n" +
