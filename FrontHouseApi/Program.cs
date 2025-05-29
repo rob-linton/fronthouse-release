@@ -139,16 +139,7 @@ app.Use(async (context, next) =>
 	}
 
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
-	
-	
-	// ----------------------------------------------------------------------------
-	
-	
 	var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-	// ----------------------------------------------------------------------------
-
-
-
 	var db = redis.GetDatabase();
 
 	var authResult = await AuthHelper.ValidateApiRequest(context, s3);
@@ -159,18 +150,23 @@ app.Use(async (context, next) =>
 		return;
 	}
 
+	// Store AuthResult in HttpContext for later use in endpoints
+	context.Items["AuthResult"] = authResult;
+	var tenantKey = authResult.Key ?? "unknown_tenant"; // Fallback if key is somehow null
+
 	var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 	var logEntry = new
 	{
 		Time = DateTime.UtcNow,
 		IP = ip,
-		Token = authResult.Token,
+		Token = authResult.Token, // Token from AuthResult
 		Path = context.Request.Path,
 		Method = context.Request.Method
 	};
 
-	await db.ListLeftPushAsync("requestLogs", JsonConvert.SerializeObject(logEntry));
-	await db.ListTrimAsync("requestLogs", 0, 999);
+	var requestLogsKey = $"{tenantKey}:requestLogs";
+	await db.ListLeftPushAsync(requestLogsKey, JsonConvert.SerializeObject(logEntry));
+	await db.ListTrimAsync(requestLogsKey, 0, 999);
 
 	await next();
 });
@@ -348,7 +344,8 @@ app.MapGet("/lookup/ips", async (HttpContext context) =>
 {
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
-	var members = await db.SetMembersAsync("lookupIps");
+	var redisKey = "lookupIps";
+	var members = await db.SetMembersAsync(redisKey);
 	var result = members.Select(m => m.ToString()).ToList();
 	var json = JsonConvert.SerializeObject(result, Formatting.Indented);
 
@@ -360,7 +357,8 @@ app.MapGet("/lookup/urls", async (HttpContext context) =>
 {
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
-	var members = await db.SetMembersAsync("lookupUrls");
+	var redisKey = "lookupUrls";
+	var members = await db.SetMembersAsync(redisKey);
 	var result = members.Select(m => m.ToString()).ToList();
 	var json = JsonConvert.SerializeObject(result, Formatting.Indented);
 
@@ -1288,6 +1286,15 @@ app.MapGet("/connections/suspicious/{key}", async (HttpContext context, string k
 // Block IP endpoint
 app.MapPost("/block", async (HttpContext context) =>
 {
+	var authResult = context.Items["AuthResult"] as AuthHelper.AuthResult;
+	if (authResult == null || !authResult.IsValid || string.IsNullOrEmpty(authResult.Key))
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("Unauthorized or missing tenant key for blocking IP.");
+		return;
+	}
+	var tenantKey = authResult.Key;
+
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
 
@@ -1307,55 +1314,41 @@ app.MapPost("/block", async (HttpContext context) =>
 			return;
 		}
 
-		// Add IP to blacklist in Redis
-		// Also add to S3 blacklist if using API key authentication
-		if (context.Request.Headers.TryGetValue("X-API-Key", out var tenantKeyHeaderValue))
+		var blacklistKey = $"{tenantKey}:blacklist:ips";
+		await db.SetAddAsync(blacklistKey, ip);
+
+		var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+		var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+		var objectKey = $"{tenantKey}/blacklist.txt";
+
+		// Get current blacklist
+		var blacklist = new HashSet<string>();
+		try
 		{
-			var tenantKey = tenantKeyHeaderValue.ToString();
-			var blacklistKey = $"{tenantKey}:blacklist:ips";
-			await db.SetAddAsync(blacklistKey, ip);
-
-			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
-			var objectKey = $"{tenantKey}/blacklist.txt";
-
-			// Get current blacklist
-			var blacklist = new HashSet<string>();
-			try
-			{
-				var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
-				{
-					BucketName = bucketName,
-					Key = objectKey
-				});
-				using var reader2 = new StreamReader(response.ResponseStream);
-				var contents = await reader2.ReadToEndAsync();
-				blacklist = new HashSet<string>(contents.Split('\n', StringSplitOptions.RemoveEmptyEntries));
-			}
-			catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-			{
-				// Blacklist doesn't exist yet, that's ok
-			}
-
-			// Add IP and save back
-			blacklist.Add(ip);
-			await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
+			var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
 			{
 				BucketName = bucketName,
-				Key = objectKey,
-				ContentBody = string.Join("\n", blacklist.OrderBy(x => x))
+				Key = objectKey
 			});
+			using var reader2 = new StreamReader(response.ResponseStream);
+			var contents = await reader2.ReadToEndAsync();
+			blacklist = new HashSet<string>(contents.Split('\n', StringSplitOptions.RemoveEmptyEntries));
 		}
-		else
+		catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
 		{
-			// Fallback or error handling if X-API-Key is not present, 
-			// though AuthHelper should catch this earlier.
-			// For now, let's assume global blacklist if no key, though this might need refinement.
-			var blacklistKey = "blacklist:ips"; // Global fallback, consider if this is desired
-			await db.SetAddAsync(blacklistKey, ip);
+			// Blacklist doesn't exist yet, that's ok
 		}
 
-		await context.Response.WriteAsync($"IP {ip} has been blocked.");
+		// Add IP and save back
+		blacklist.Add(ip);
+		await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
+		{
+			BucketName = bucketName,
+			Key = objectKey,
+			ContentBody = string.Join("\n", blacklist.OrderBy(x => x))
+		});
+		
+		await context.Response.WriteAsync($"IP {ip} has been blocked for tenant {tenantKey}.");
 	}
 	catch (JsonException)
 	{
@@ -1372,65 +1365,61 @@ app.MapPost("/block", async (HttpContext context) =>
 // Unblock IP endpoint
 app.MapDelete("/block/{ip}", async (HttpContext context, string ip) =>
 {
+	var authResult = context.Items["AuthResult"] as AuthHelper.AuthResult;
+	if (authResult == null || !authResult.IsValid || string.IsNullOrEmpty(authResult.Key))
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("Unauthorized or missing tenant key for unblocking IP.");
+		return;
+	}
+	var tenantKey = authResult.Key;
+
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
 
 	try
 	{
-		// Remove IP from blacklist in Redis
-		// Also remove from S3 blacklist if using API key authentication
-		if (context.Request.Headers.TryGetValue("X-API-Key", out var tenantKeyHeaderValue))
+		var blacklistKey = $"{tenantKey}:blacklist:ips";
+		await db.SetRemoveAsync(blacklistKey, ip);
+
+		var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
+		var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
+		var objectKey = $"{tenantKey}/blacklist.txt";
+
+		// Get current blacklist
+		var blacklist = new HashSet<string>();
+		try
 		{
-			var tenantKey = tenantKeyHeaderValue.ToString();
-			var blacklistKey = $"{tenantKey}:blacklist:ips";
-			await db.SetRemoveAsync(blacklistKey, ip);
+			var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
+			{
+				BucketName = bucketName,
+				Key = objectKey
+			});
+			using var reader = new StreamReader(response.ResponseStream);
+			var contents = await reader.ReadToEndAsync();
+			blacklist = new HashSet<string>(contents.Split('\n', StringSplitOptions.RemoveEmptyEntries));
+		}
+		catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+		{
+			// Blacklist doesn't exist, nothing to remove
+			await context.Response.WriteAsync($"IP {ip} was not blocked for tenant {tenantKey}.");
+			return;
+		}
 
-			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
-			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
-			var objectKey = $"{tenantKey}/blacklist.txt";
-
-			// Get current blacklist
-			var blacklist = new HashSet<string>();
-			try
+		// Remove IP and save back
+		if (blacklist.Remove(ip))
+		{
+			await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
 			{
-				var response = await s3.GetObjectAsync(new Amazon.S3.Model.GetObjectRequest
-				{
-					BucketName = bucketName,
-					Key = objectKey
-				});
-				using var reader = new StreamReader(response.ResponseStream);
-				var contents = await reader.ReadToEndAsync();
-				blacklist = new HashSet<string>(contents.Split('\n', StringSplitOptions.RemoveEmptyEntries));
-			}
-			catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
-			{
-				// Blacklist doesn't exist, nothing to remove
-				await context.Response.WriteAsync($"IP {ip} was not blocked.");
-				return;
-			}
-
-			// Remove IP and save back
-			if (blacklist.Remove(ip))
-			{
-				await s3.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest
-				{
-					BucketName = bucketName,
-					Key = objectKey,
-					ContentBody = string.Join("\n", blacklist.OrderBy(x => x))
-				});
-				await context.Response.WriteAsync($"IP {ip} has been unblocked.");
-			}
-			else
-			{
-				await context.Response.WriteAsync($"IP {ip} was not blocked.");
-			}
+				BucketName = bucketName,
+				Key = objectKey,
+				ContentBody = string.Join("\n", blacklist.OrderBy(x => x))
+			});
+			await context.Response.WriteAsync($"IP {ip} has been unblocked for tenant {tenantKey}.");
 		}
 		else
 		{
-			// Fallback or error handling if X-API-Key is not present
-			var blacklistKey = "blacklist:ips"; // Global fallback
-			await db.SetRemoveAsync(blacklistKey, ip);
-			await context.Response.WriteAsync($"IP {ip} has been unblocked (global).");
+			await context.Response.WriteAsync($"IP {ip} was not blocked for tenant {tenantKey}.");
 		}
 	}
 	catch (Exception ex)
@@ -1443,23 +1432,27 @@ app.MapDelete("/block/{ip}", async (HttpContext context, string ip) =>
 // Status endpoint
 app.MapGet("/status", async (HttpContext context) =>
 {
+	var authResult = context.Items["AuthResult"] as AuthHelper.AuthResult;
+	if (authResult == null || !authResult.IsValid || string.IsNullOrEmpty(authResult.Key))
+	{
+		context.Response.StatusCode = 403;
+		await context.Response.WriteAsync("Unauthorized or missing tenant key for status.");
+		return;
+	}
+	var tenantKey = authResult.Key;
+
 	var redis = context.RequestServices.GetRequiredService<IConnectionMultiplexer>();
 	var db = redis.GetDatabase();
 
 	try
 	{
-		var tenantKey = "unknown_tenant"; // Default if key not found
-		if (context.Request.Headers.TryGetValue("X-API-Key", out var tenantKeyHeaderValue))
-		{
-			tenantKey = tenantKeyHeaderValue.ToString();
-		}
-		
 		// Get blocked IPs count
 		var blacklistKey = $"{tenantKey}:blacklist:ips";
 		var blockedIps = await db.SetMembersAsync(blacklistKey);
 		
 		// Get last ping time from request logs
-		var requestLogs = await db.ListRangeAsync("requestLogs", 0, 0);
+		var requestLogsKey = $"{tenantKey}:requestLogs";
+		var requestLogs = await db.ListRangeAsync(requestLogsKey, 0, 0);
 		DateTime? lastPing = null;
 		if (requestLogs.Length > 0)
 		{
@@ -1473,30 +1466,25 @@ app.MapGet("/status", async (HttpContext context) =>
 
 		// Get recent events (last 10 blocked requests)
 		var recentEvents = new List<string>();
-		if (context.Request.Headers.TryGetValue("X-API-Key", out var keyHeaderValue))
+		var suspiciousKey = $"{tenantKey}:data:connections-suspicious";
+		var suspiciousData = await db.StringGetAsync(suspiciousKey);
+		
+		if (!suspiciousData.IsNullOrEmpty)
 		{
-			var currentTenantKey = keyHeaderValue.ToString();
-			// Look for recent blocks in the connection data
-			var suspiciousKey = $"{currentTenantKey}:data:connections-suspicious";
-			var suspiciousData = await db.StringGetAsync(suspiciousKey);
-			
-			if (!suspiciousData.IsNullOrEmpty)
+			try
 			{
-				try
+				var data = JObject.Parse(suspiciousData!);
+				if (data["suspiciousConnections"] is JArray connections)
 				{
-					var data = JObject.Parse(suspiciousData!);
-					if (data["suspiciousConnections"] is JArray connections)
+					foreach (var conn in connections.Take(5))
 					{
-						foreach (var conn in connections.Take(5))
-						{
-							var ip = conn["ip"]?.ToString();
-							var credibility = conn["credibility"]?.Value<double>() ?? 0;
-							recentEvents.Add($"{ip} - Credibility: {credibility:F1}%");
-						}
+						var ip = conn["ip"]?.ToString();
+						var credibility = conn["credibility"]?.Value<double>() ?? 0;
+						recentEvents.Add($"{ip} - Credibility: {credibility:F1}%");
 					}
 				}
-				catch { }
 			}
+			catch { }
 		}
 
 		var status = new
