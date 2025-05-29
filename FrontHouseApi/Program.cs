@@ -1314,7 +1314,7 @@ app.MapPost("/block", async (HttpContext context) =>
 			return;
 		}
 
-		var blacklistKey = $"{tenantKey}:blacklist:ips";
+		var blacklistKey = $"{tenantKey}:ips:blacklist";
 		await db.SetAddAsync(blacklistKey, ip);
 
 		var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
@@ -1379,7 +1379,7 @@ app.MapDelete("/block/{ip}", async (HttpContext context, string ip) =>
 
 	try
 	{
-		var blacklistKey = $"{tenantKey}:blacklist:ips";
+		var blacklistKey = $"{tenantKey}:ips:blacklist";
 		await db.SetRemoveAsync(blacklistKey, ip);
 
 		var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
@@ -1447,7 +1447,7 @@ app.MapGet("/status", async (HttpContext context) =>
 	try
 	{
 		// Get blocked IPs count
-		var blacklistKey = $"{tenantKey}:blacklist:ips";
+		var blacklistKey = $"{tenantKey}:ips:blacklist";
 		var blockedIps = await db.SetMembersAsync(blacklistKey);
 		
 		// Get last ping time from request logs
@@ -1648,7 +1648,7 @@ app.MapGet("/connections/all-ips/{key}", async (HttpContext context, string key)
 		}
 		
 		// 3. Check blocked IPs
-		var blacklistKey = $"{key}:blacklist:ips";
+		var blacklistKey = $"{key}:ips:blacklist";
 		var blockedIps = await db.SetMembersAsync(blacklistKey);
 		foreach (var blockedIp in blockedIps)
 		{
