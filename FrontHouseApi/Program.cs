@@ -15,6 +15,21 @@ using Amazon.BedrockRuntime;
 using Amazon.BedrockRuntime.Model;
 using System.IO.Compression;
 
+// Define a class to hold IP statistics
+public class IpStatDetails
+{
+	public string ip { get; set; } = string.Empty;
+	public int totalConnections { get; set; }
+	public int activeConnections { get; set; }
+	public long totalRequests { get; set; } // Changed to long to match legacy data
+	public long blockedRequests { get; set; } // Changed to long to match legacy data
+	public int failedRequests { get; set; }
+	public double credibility { get; set; }
+	public bool isBlocked { get; set; }
+	public DateTime lastSeen { get; set; } = DateTime.MinValue;
+	public string source { get; set; } = string.Empty;
+}
+
 // Print startup banner
 Console.WriteLine(@"
 ╔═══════════════════════════════════════════╗
@@ -152,7 +167,7 @@ app.Use(async (context, next) =>
 
 	// Store AuthResult in HttpContext for later use in endpoints
 	context.Items["AuthResult"] = authResult;
-	var tenantKey = authResult.Key ?? "unknown_tenant"; // Fallback if key is somehow null
+	var tenantKey = authResult.Key ?? "unknown"; // Fallback if key is somehow null
 
 	var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 	var logEntry = new
@@ -1514,7 +1529,7 @@ app.MapGet("/connections/all-ips/{key}", async (HttpContext context, string key)
 	
 	try
 	{
-		var ipStats = new Dictionary<string, dynamic>();
+		var ipStats = new Dictionary<string, IpStatDetails>();
 		
 		// 1. Get data from connection tracking (active + closed)
 		var activeKey = $"{key}:data:connections-active";
@@ -1532,23 +1547,12 @@ app.MapGet("/connections/all-ips/{key}", async (HttpContext context, string key)
 			foreach (var conn in connections)
 			{
 				var ip = conn["ip"]?.ToString() ?? "unknown";
-				if (!ipStats.ContainsKey(ip))
+				if (!ipStats.TryGetValue(ip, out var stats))
 				{
-					ipStats[ip] = new
-					{
-						ip = ip,
-						totalConnections = 0,
-						activeConnections = 0,
-						totalRequests = 0,
-						blockedRequests = 0,
-						failedRequests = 0,
-						credibility = 100.0,
-						isBlocked = false,
-						lastSeen = DateTime.MinValue
-					};
+					stats = new IpStatDetails { ip = ip, source = "connection_tracking" };
+					ipStats[ip] = stats;
 				}
 				
-				dynamic stats = ipStats[ip];
 				stats.totalConnections += 1;
 				stats.activeConnections += 1;
 				stats.totalRequests += (int)(conn["totalRequests"] ?? 0);
@@ -1571,105 +1575,107 @@ app.MapGet("/connections/all-ips/{key}", async (HttpContext context, string key)
 			foreach (var conn in connections)
 			{
 				var ip = conn["ip"]?.ToString() ?? "unknown";
-				if (!ipStats.ContainsKey(ip))
+				if (!ipStats.TryGetValue(ip, out var stats))
 				{
-					ipStats[ip] = new
-					{
-						ip = ip,
-						totalConnections = 0,
-						activeConnections = 0,
-						totalRequests = 0,
-						blockedRequests = 0,
-						failedRequests = 0,
-						credibility = 100.0,
-						isBlocked = false,
-						lastSeen = DateTime.MinValue
-					};
+					stats = new IpStatDetails { ip = ip, source = "connection_tracking" };
+					ipStats[ip] = stats;
 				}
 				
-				dynamic stats = ipStats[ip];
 				stats.totalConnections += 1;
+				// Note: activeConnections is not incremented here as these are closed
 				stats.totalRequests += (int)(conn["totalRequests"] ?? 0);
 				stats.blockedRequests += (int)(conn["blockedRequests"] ?? 0);
 				stats.failedRequests += (int)(conn["failedRequests"] ?? 0);
 				
-				// Recalculate credibility based on total stats
+				// Recalculate credibility based on total stats for this IP
 				if (stats.totalRequests > 0)
 				{
 					stats.credibility = ((double)(stats.totalRequests - stats.blockedRequests) / stats.totalRequests) * 100;
 				}
+				else
+				{
+					// If this IP only has closed connections and no prior active ones,
+					// use the credibility from this closed connection if available, else default.
+					stats.credibility = (double)(conn["credibility"] ?? 100);
+				}
 				
 				var connectedAt = conn["connectedAt"]?.Value<DateTime>() ?? DateTime.MinValue;
-				if (connectedAt > stats.lastSeen)
+				if (connectedAt > stats.lastSeen) // Keep the most recent lastSeen
 					stats.lastSeen = connectedAt;
+				
+				// If the entry was sourced from active connections, mark as mixed
+				if (stats.source == "connection_tracking" && stats.activeConnections > 0)
+				{
+				    stats.source = "mixed_tracking";
+				}
+
 			}
 		}
 		
 		// 2. Also check legacy Redis keys for any IPs not in connection data
 		var pattern = $"{key}:req:total:*";
 		var server = redis.GetServer(redis.GetEndPoints().First());
-		var keys = server.Keys(pattern: pattern);
+		var legacyKeys = server.Keys(pattern: pattern); // Renamed to avoid conflict
 		
-		foreach (var totalKey in keys)
+		foreach (var totalKey in legacyKeys)
 		{
 			var ip = totalKey.ToString().Split(':').Last();
 			var blockedKey = $"{key}:req:blocked:{ip}";
 			
-			var total = (long)(await db.StringGetAsync(totalKey));
-			var blocked = (long)(await db.StringGetAsync(blockedKey));
+			var totalVal = await db.StringGetAsync(totalKey);
+			var blockedVal = await db.StringGetAsync(blockedKey);
+
+			if (!totalVal.HasValue) continue; // Skip if no total value
+
+			var total = (long)totalVal;
+			var blocked = blockedVal.HasValue ? (long)blockedVal : 0;
 			
-			if (!ipStats.ContainsKey(ip))
+			if (!ipStats.TryGetValue(ip, out var stats))
 			{
-				ipStats[ip] = new
+				stats = new IpStatDetails
 				{
 					ip = ip,
-					totalConnections = 0,
-					activeConnections = 0,
 					totalRequests = total,
 					blockedRequests = blocked,
-					failedRequests = 0,
 					credibility = total > 0 ? ((double)(total - blocked) / total) * 100 : 100,
-					isBlocked = false,
-					lastSeen = DateTime.MinValue,
 					source = "legacy"
 				};
+				ipStats[ip] = stats;
 			}
 			else
 			{
-				// Update with legacy data if it has more requests
-				dynamic stats = ipStats[ip];
-				if (total > stats.totalRequests)
+				// Update with legacy data if it has more requests or if current source is not legacy
+				// This prioritizes connection_tracking if counts are similar but adds legacy if it's the only source or has more data
+				if (total > stats.totalRequests || stats.source != "legacy")
 				{
-					stats.totalRequests = total;
+					stats.totalRequests = total; // Overwrite with legacy if higher or different source
 					stats.blockedRequests = blocked;
-					stats.credibility = total > 0 ? ((double)(total - blocked) / total) * 100 : 100;
+					stats.credibility = total > 0 ? ((double)(stats.totalRequests - stats.blockedRequests) / stats.totalRequests) * 100 : 100;
+					if (stats.source != "connection_tracking" && stats.source != "mixed_tracking") // Don't overwrite if already tracked by new system
+					{
+					    stats.source = "legacy_updated";
+					}
 				}
 			}
 		}
 		
 		// 3. Check blocked IPs
-		var blacklistKey = $"{key}:ips:blacklist";
-		var blockedIps = await db.SetMembersAsync(blacklistKey);
-		foreach (var blockedIp in blockedIps)
+		var blacklistRedisKey = $"{key}:ips:blacklist"; // Renamed to avoid conflict
+		var blockedIps = await db.SetMembersAsync(blacklistRedisKey);
+		foreach (var blockedIpRedisValue in blockedIps) // Renamed to avoid conflict
 		{
-			var ip = blockedIp.ToString();
-			if (ipStats.ContainsKey(ip))
+			var ip = blockedIpRedisValue.ToString();
+			if (ipStats.TryGetValue(ip, out var stats))
 			{
-				ipStats[ip].isBlocked = true;
+				stats.isBlocked = true;
 			}
 			else
 			{
-				ipStats[ip] = new
+				ipStats[ip] = new IpStatDetails
 				{
 					ip = ip,
-					totalConnections = 0,
-					activeConnections = 0,
-					totalRequests = 0,
-					blockedRequests = 0,
-					failedRequests = 0,
-					credibility = 0.0,
 					isBlocked = true,
-					lastSeen = DateTime.MinValue,
+					credibility = 0.0, // Explicitly 0 for blocklist-only
 					source = "blocklist_only"
 				};
 			}
@@ -1677,22 +1683,23 @@ app.MapGet("/connections/all-ips/{key}", async (HttpContext context, string key)
 		
 		// Convert to list and sort
 		var sortedIps = ipStats.Values
-			.Select(x => new
+			.Select(s => new // Using the properties of IpStatDetails directly
 			{
-				ip = x.ip,
-				totalConnections = x.totalConnections,
-				activeConnections = x.activeConnections,
-				totalRequests = x.totalRequests,
-				blockedRequests = x.blockedRequests,
-				failedRequests = x.failedRequests,
-				badRequests = x.blockedRequests + x.failedRequests, // Combined bad requests
-				credibility = Math.Round(x.credibility, 2),
-				blockRate = x.totalRequests > 0 ? Math.Round(((double)x.blockedRequests / x.totalRequests) * 100, 2) : 0,
-				isBlocked = x.isBlocked,
-				lastSeen = x.lastSeen == DateTime.MinValue ? null : (DateTime?)x.lastSeen,
-				source = x.source ?? "connection_tracking"
+				s.ip,
+				s.totalConnections,
+				s.activeConnections,
+				s.totalRequests,
+				s.blockedRequests,
+				s.failedRequests,
+				badRequests = s.blockedRequests + s.failedRequests, // Combined bad requests
+				credibility = Math.Round(s.credibility, 2),
+				blockRate = s.totalRequests > 0 ? Math.Round(((double)s.blockedRequests / s.totalRequests) * 100, 2) : 0,
+				s.isBlocked,
+				lastSeen = s.lastSeen == DateTime.MinValue ? null : (DateTime?)s.lastSeen,
+				s.source
 			})
 			.OrderByDescending(x => x.totalRequests)
+			.ThenByDescending(x => x.credibility) // Added secondary sort
 			.ToList();
 		
 		// Add summary statistics
