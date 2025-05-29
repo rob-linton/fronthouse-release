@@ -1308,15 +1308,16 @@ app.MapPost("/block", async (HttpContext context) =>
 		}
 
 		// Add IP to blacklist in Redis
-		var blacklistKey = "blacklist:ips";
-		await db.SetAddAsync(blacklistKey, ip);
-
 		// Also add to S3 blacklist if using API key authentication
-		if (context.Request.Headers.TryGetValue("X-API-Key", out var key))
+		if (context.Request.Headers.TryGetValue("X-API-Key", out var tenantKeyHeaderValue))
 		{
+			var tenantKey = tenantKeyHeaderValue.ToString();
+			var blacklistKey = $"{tenantKey}:blacklist:ips";
+			await db.SetAddAsync(blacklistKey, ip);
+
 			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
 			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
-			var objectKey = $"{key}/blacklist.txt";
+			var objectKey = $"{tenantKey}/blacklist.txt";
 
 			// Get current blacklist
 			var blacklist = new HashSet<string>();
@@ -1345,6 +1346,14 @@ app.MapPost("/block", async (HttpContext context) =>
 				ContentBody = string.Join("\n", blacklist.OrderBy(x => x))
 			});
 		}
+		else
+		{
+			// Fallback or error handling if X-API-Key is not present, 
+			// though AuthHelper should catch this earlier.
+			// For now, let's assume global blacklist if no key, though this might need refinement.
+			var blacklistKey = "blacklist:ips"; // Global fallback, consider if this is desired
+			await db.SetAddAsync(blacklistKey, ip);
+		}
 
 		await context.Response.WriteAsync($"IP {ip} has been blocked.");
 	}
@@ -1369,15 +1378,16 @@ app.MapDelete("/block/{ip}", async (HttpContext context, string ip) =>
 	try
 	{
 		// Remove IP from blacklist in Redis
-		var blacklistKey = "blacklist:ips";
-		await db.SetRemoveAsync(blacklistKey, ip);
-
 		// Also remove from S3 blacklist if using API key authentication
-		if (context.Request.Headers.TryGetValue("X-API-Key", out var key))
+		if (context.Request.Headers.TryGetValue("X-API-Key", out var tenantKeyHeaderValue))
 		{
+			var tenantKey = tenantKeyHeaderValue.ToString();
+			var blacklistKey = $"{tenantKey}:blacklist:ips";
+			await db.SetRemoveAsync(blacklistKey, ip);
+
 			var s3 = context.RequestServices.GetRequiredService<IAmazonS3>();
 			var bucketName = Environment.GetEnvironmentVariable("GIT_MAIN_BUCKET_NAME") ?? "front-house-api";
-			var objectKey = $"{key}/blacklist.txt";
+			var objectKey = $"{tenantKey}/blacklist.txt";
 
 			// Get current blacklist
 			var blacklist = new HashSet<string>();
@@ -1417,7 +1427,10 @@ app.MapDelete("/block/{ip}", async (HttpContext context, string ip) =>
 		}
 		else
 		{
-			await context.Response.WriteAsync($"IP {ip} has been unblocked.");
+			// Fallback or error handling if X-API-Key is not present
+			var blacklistKey = "blacklist:ips"; // Global fallback
+			await db.SetRemoveAsync(blacklistKey, ip);
+			await context.Response.WriteAsync($"IP {ip} has been unblocked (global).");
 		}
 	}
 	catch (Exception ex)
@@ -1435,8 +1448,14 @@ app.MapGet("/status", async (HttpContext context) =>
 
 	try
 	{
+		var tenantKey = "unknown_tenant"; // Default if key not found
+		if (context.Request.Headers.TryGetValue("X-API-Key", out var tenantKeyHeaderValue))
+		{
+			tenantKey = tenantKeyHeaderValue.ToString();
+		}
+		
 		// Get blocked IPs count
-		var blacklistKey = "blacklist:ips";
+		var blacklistKey = $"{tenantKey}:blacklist:ips";
 		var blockedIps = await db.SetMembersAsync(blacklistKey);
 		
 		// Get last ping time from request logs
@@ -1454,10 +1473,11 @@ app.MapGet("/status", async (HttpContext context) =>
 
 		// Get recent events (last 10 blocked requests)
 		var recentEvents = new List<string>();
-		if (context.Request.Headers.TryGetValue("X-API-Key", out var key))
+		if (context.Request.Headers.TryGetValue("X-API-Key", out var keyHeaderValue))
 		{
+			var currentTenantKey = keyHeaderValue.ToString();
 			// Look for recent blocks in the connection data
-			var suspiciousKey = $"{key}:data:connections-suspicious";
+			var suspiciousKey = $"{currentTenantKey}:data:connections-suspicious";
 			var suspiciousData = await db.StringGetAsync(suspiciousKey);
 			
 			if (!suspiciousData.IsNullOrEmpty)
@@ -1640,7 +1660,8 @@ app.MapGet("/connections/all-ips/{key}", async (HttpContext context, string key)
 		}
 		
 		// 3. Check blocked IPs
-		var blockedIps = await db.SetMembersAsync("blacklist:ips");
+		var blacklistKey = $"{key}:blacklist:ips";
+		var blockedIps = await db.SetMembersAsync(blacklistKey);
 		foreach (var blockedIp in blockedIps)
 		{
 			var ip = blockedIp.ToString();
