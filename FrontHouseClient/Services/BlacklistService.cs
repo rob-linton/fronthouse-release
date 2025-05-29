@@ -86,7 +86,7 @@ public static class BlacklistService
 					Console.WriteLine($"  - Next retry in {backoffSeconds} seconds");
 				}
 
-				await Task.Delay(TimeSpan.FromSeconds(600));
+				await Task.Delay(RefreshInterval);
 			}
 		});
 	}
