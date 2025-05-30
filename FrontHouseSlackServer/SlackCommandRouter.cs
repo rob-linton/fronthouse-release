@@ -871,31 +871,69 @@ public class SlackCommandRouter : ControllerBase
 
 	private async Task<IActionResult> HandleIpStats(SlackCommandPayload payload, string[] args)
 	{
+		bool debugLoggingEnabled = false;
+		if (args.Length > 0 && args.Last().Equals("-debug", StringComparison.OrdinalIgnoreCase))
+		{
+			debugLoggingEnabled = true;
+			args = args.Take(args.Length - 1).ToArray();
+			if (debugLoggingEnabled) _logger.LogInformation("Debug logging enabled for HandleIpStats by user {UserId}", payload.UserId);
+		}
+
 		if (payload.UserId == null)
+		{
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Missing UserId.");
 			return Ok("Missing user id.");
+		}
 		if (payload.ResponseUrl == null)
+		{
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Missing ResponseUrl.");
 			return Ok("Missing response url.");
+		}
 		
+		if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Attempting to resolve tenant key. User: {UserId}, Args: {Args}", payload.UserId, string.Join(" ", args));
 		var key = await ResolveTenantKeyOrExplain(payload.UserId, args, async msg =>
 			await PostSlackResponse(payload.ResponseUrl, new { text = msg }));
-		if (key == null) return Ok();
+		
+		if (key == null)
+		{
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Tenant key resolution failed or returned null. User: {UserId}", payload.UserId);
+			return Ok();
+		}
+		if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Tenant key resolved to '{Key}'. User: {UserId}", key, payload.UserId);
 
 		var token = await GetTokenForSlackUser(payload.UserId, key);
-		if (token == null) return Ok("Access denied.");
+		if (token == null)
+		{
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Access denied (token is null) for User: {UserId}, Key: {Key}", payload.UserId, key);
+			return Ok("Access denied.");
+		}
+		if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Token retrieved for User: {UserId}, Key: {Key}", payload.UserId, key);
 
 		var client = _httpClientFactory.CreateClient();
 		client.DefaultRequestHeaders.Add("X-API-Key", key);
 		client.DefaultRequestHeaders.Add("X-API-Token", token);
 
+		var apiUrl = $"{_apiBaseUrl}/connections/all-ips/{key}";
+		if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Making API call to {ApiUrl}. User: {UserId}, Key: {Key}", apiUrl, payload.UserId, key);
+
 		try
 		{
-			var resp = await client.GetAsync($"{_apiBaseUrl}/connections/all-ips/{key}");
-			if (!resp.IsSuccessStatusCode)
-				return Ok("Failed to fetch IP statistics.");
+			var resp = await client.GetAsync(apiUrl);
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: API response status code: {StatusCode}. User: {UserId}, Key: {Key}", resp.StatusCode, payload.UserId, key);
 
-			var json = JsonDocument.Parse(await resp.Content.ReadAsStringAsync()).RootElement;
+			if (!resp.IsSuccessStatusCode)
+			{
+				if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: API call failed. Status: {StatusCode}. User: {UserId}, Key: {Key}", resp.StatusCode, payload.UserId, key);
+				return Ok("Failed to fetch IP statistics.");
+			}
+
+			var responseBody = await resp.Content.ReadAsStringAsync();
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: API response body: {ResponseBody}. User: {UserId}, Key: {Key}", responseBody, payload.UserId, key);
+
+			var json = JsonDocument.Parse(responseBody).RootElement;
 			var summary = json.GetProperty("summary");
 			var ips = json.GetProperty("ips");
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Parsed JSON. Summary exists: {HasSummary}, IPs exists: {HasIps}. User: {UserId}, Key: {Key}", summary.ValueKind != JsonValueKind.Undefined, ips.ValueKind != JsonValueKind.Undefined, payload.UserId, key);
 			
 			var blocks = new List<object>
 			{
@@ -917,9 +955,11 @@ public class SlackCommandRouter : ControllerBase
 				new { type = "divider" },
 				new { type = "section", text = new { type = "mrkdwn", text = "*:chart_with_downwards_trend: Top IPs by Request Volume:*" } }
 			};
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Initial blocks created. Count: {BlockCount}. User: {UserId}, Key: {Key}", blocks.Count, payload.UserId, key);
 
 			// Show top 15 IPs by request volume
 			var topIps = ips.EnumerateArray().Take(15).ToList();
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Processing {TopIpCount} top IPs. User: {UserId}, Key: {Key}", topIps.Count, payload.UserId, key);
 			foreach (var ipData in topIps)
 			{
 				var ip = ipData.GetProperty("ip").GetString();
@@ -944,19 +984,27 @@ public class SlackCommandRouter : ControllerBase
 					type = "section",
 					text = new { type = "mrkdwn", text = text }
 				});
+				if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Added block for IP {IPAddress}. Total blocks: {BlockCount}. User: {UserId}, Key: {Key}", ip, blocks.Count, payload.UserId, key);
 			}
 			
 			if (summary.GetProperty("totalIps").GetInt32() > 15)
 			{
 				blocks.Add(new { type = "context", elements = new[] { new { type = "mrkdwn", text = $"_Showing 15 of {summary.GetProperty("totalIps").GetInt32()} IPs_" } } });
+				if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Added 'showing N of M' context block. User: {UserId}, Key: {Key}", payload.UserId, key);
 			}
 
+			if (debugLoggingEnabled)
+			{
+				var blocksJson = JsonSerializer.Serialize(blocks);
+				_logger.LogInformation("HandleIpStats: Posting to Slack. ResponseUrl: {ResponseUrl}, Blocks: {BlocksJson}. User: {UserId}, Key: {Key}", payload.ResponseUrl, blocksJson, payload.UserId, key);
+			}
 			await PostSlackResponse(payload.ResponseUrl, new { response_type = "ephemeral", blocks });
+			if (debugLoggingEnabled) _logger.LogInformation("HandleIpStats: Successfully posted to Slack. User: {UserId}, Key: {Key}", payload.UserId, key);
 			return Ok();
 		}
 		catch (Exception ex)
 		{
-			_logger.LogError(ex, "Failed to fetch IP statistics");
+			_logger.LogError(ex, "HandleIpStats: Failed to fetch IP statistics for User: {UserId}, Key: {Key}", payload.UserId, key);
 			return Ok("Failed to fetch IP statistics.");
 		}
 	}
