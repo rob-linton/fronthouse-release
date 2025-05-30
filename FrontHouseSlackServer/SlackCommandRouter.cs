@@ -41,6 +41,11 @@ public class SlackCommandRouter : ControllerBase
 		var parts = payload.Text.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
 		var command = payload.Command.TrimStart('/');
 
+		if (command.StartsWith("fh-dev-"))
+		{
+			command = "fh-" + command.Substring("fh-dev-".Length);
+		}
+
 		return command switch
 		{
 			"fh-link" => await HandleLink(payload),

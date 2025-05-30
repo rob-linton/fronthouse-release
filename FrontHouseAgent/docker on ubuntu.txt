@@ -317,4 +317,8 @@ volumes:
   
 
 
+  NGROK
+  -----
 
+  (from a cmd prompt, NOT a developer prompt)
+  ngrok http --url=meet-coyote-indirectly.ngrok-free.app 5000
