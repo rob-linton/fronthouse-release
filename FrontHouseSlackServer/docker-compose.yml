@@ -1,6 +1,6 @@
 
 services:
-  fronthouse-git-server:
+  fronthouse-slack-server:
     image: registry.invalid/example/fronthouse-slack-server
     container_name: fronthouse-slack-server
     ports:
