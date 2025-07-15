@@ -1709,6 +1709,7 @@ app.MapGet("/connections/all-ips/{key}", async (HttpContext context, string key)
 	}
 	catch (Exception ex)
 	{
+		Console.WriteLine("/connections/all-ips/{key}: " + ex.Message);
 		context.Response.StatusCode = 500;
 		await context.Response.WriteAsync($"Error retrieving IP statistics: {ex.Message}");
 	}

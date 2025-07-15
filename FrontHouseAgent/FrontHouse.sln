@@ -17,6 +17,7 @@ EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{91130499-75B1-4469-8EAD-558C6E0E2E1F}"
 	ProjectSection(SolutionItems) = preProject
 		docker on ubuntu.txt = docker on ubuntu.txt
+		investor.txt = investor.txt
 	EndProjectSection
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseTestApi", "..\FrontHouseTestApi\FrontHouseTestApi.csproj", "{F2B32844-C888-4B16-A9DA-5C56A980B006}"
