@@ -273,11 +273,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
-    environment:
-      DOMAIN: test4.fronthouse.example.invalid
-      EMAIL: admin@example.invalid
-      KEY: dev
-      TOKEN: REPLACE_WITH_YOUR_OWN_VALUE
+    env_file:
+      - .env
     volumes:
       - fronthouse_certs:/app/certs
       - fronthouse_redis:/app/redis
