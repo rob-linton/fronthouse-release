@@ -80,14 +80,41 @@ STATUS_LOG_INTERVAL_SECONDS=60
 
 ---
 
-## 🚀 Running the Processor
+## 🔨 Building and Running
 
-Make sure your `.env` file is in the project root. Then build and run the app:
+### Build Commands
 
+**Build the project:**
 ```bash
-dotnet build
+dotnet build FrontHouseProcessor.csproj
+```
+
+**Run locally:**
+```bash
 dotnet run
 ```
+
+**Docker build:**
+```bash
+# From repository root
+./build-fronthouse-processor.sh
+
+# Or manually
+docker build -f FrontHouseProcessor/Dockerfile -t registry.invalid/example/fronthouse-processor .
+```
+
+**Docker run:**
+```bash
+docker run \
+  -e REDIS_CONNECTION=redis://redis:6379 \
+  -e KINESIS_STREAM=your-stream \
+  -e AWS_REGION=us-east-1 \
+  -e AWS_ACCESS_KEY_ID=your-key \
+  -e AWS_SECRET_ACCESS_KEY=your-secret \
+  registry.invalid/example/fronthouse-processor
+```
+
+### Scaling
 
 Run multiple instances (e.g. on different machines or containers) to scale out horizontally. Shard load balancing and deduplication are handled automatically.
 

@@ -365,6 +365,43 @@ All Redis keys are prefixed with your API key for isolation and security:
 - Support for file-based certificates
 - Maintains compatibility with existing setups
 
+## 🔨 Building and Running
+
+### Build Commands
+
+**Build the project:**
+```bash
+dotnet build FrontHouseClient.csproj
+```
+
+**Run locally:**
+```bash
+dotnet run
+```
+
+**Run with debug mode:**
+```bash
+dotnet run -- -debug
+```
+
+**Docker build:**
+```bash
+# From repository root
+./build-fronthouse-client.sh
+
+# Or manually
+docker build -f FrontHouseClient/Dockerfile -t registry.invalid/example/fronthouse-client .
+```
+
+**Docker compose:**
+```bash
+# Production
+docker-compose up
+
+# Development
+docker-compose -f docker-compose-dev.yml up
+```
+
 ## Environment Variables
 
 ### Redis Configuration
