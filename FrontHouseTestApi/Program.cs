@@ -27,6 +27,23 @@ var app = builder.Build();
 
 app.MapGet("/ping", () => $"pong (instance {instanceId})");
 
+// Echo all request headers as JSON (for testing proxy transparency)
+app.MapGet("/headers", (HttpContext context) =>
+{
+    var headers = new Dictionary<string, string>();
+    foreach (var header in context.Request.Headers)
+    {
+        headers[header.Key] = header.Value.ToString();
+    }
+    return Results.Json(new
+    {
+        instance = instanceId,
+        method = context.Request.Method,
+        path = context.Request.Path.ToString(),
+        headers = headers
+    });
+});
+
 app.Map("{*url}", async context =>
 {
 	var path = context.Request.Path.ToString();
