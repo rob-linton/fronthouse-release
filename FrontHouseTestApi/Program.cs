@@ -6,7 +6,14 @@ using System.Threading.Tasks;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.WebHost.UseUrls("http://0.0.0.0:8081");
+// Port can be overridden via ASPNETCORE_URLS environment variable
+// Instance ID can be set via INSTANCE_ID environment variable for load balancing tests
+var instanceId = Environment.GetEnvironmentVariable("INSTANCE_ID") ?? "1";
+var defaultPort = Environment.GetEnvironmentVariable("ASPNETCORE_URLS") == null ? "http://0.0.0.0:8081" : null;
+if (defaultPort != null)
+{
+    builder.WebHost.UseUrls(defaultPort);
+}
 
 // Configure logging filters
 builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
@@ -18,7 +25,7 @@ builder.Logging.AddFilter("System.Net.Http.Http2", LogLevel.Warning);
 
 var app = builder.Build();
 
-app.MapGet("/ping", () => "pong");
+app.MapGet("/ping", () => $"pong (instance {instanceId})");
 
 app.Map("{*url}", async context =>
 {
@@ -27,7 +34,7 @@ app.Map("{*url}", async context =>
 
 	//Console.WriteLine("=== Incoming Request ===");
 	//Console.WriteLine("-------------------------------------------------");
-	Console.WriteLine($"*** => 🔒 [WAF] PASS OK: {context.Request.Method} {path}{query}");
+	Console.WriteLine($"*** => 🔒 [Backend {instanceId}] PASS OK: {context.Request.Method} {path}{query}");
 	//Console.WriteLine("-------------------------------------------------");
 
 	// Log headers
@@ -64,7 +71,7 @@ app.Map("{*url}", async context =>
 			//Console.WriteLine($"Error adding headers: {ex.Message}");
 		}
 
-		await context.Response.WriteAsync("OK GOOD");
+		await context.Response.WriteAsync($"OK GOOD (instance {instanceId})");
 	}
 	else if (path.StartsWith("/fronthouse-bad-bad-bad-test"))
 	{
@@ -81,15 +88,15 @@ app.Map("{*url}", async context =>
 			Console.WriteLine($"Error adding headers: {ex.Message}");
 		}
 
-		await context.Response.WriteAsync("Bad Request");
+		await context.Response.WriteAsync($"Bad Request (instance {instanceId})");
 	}
 	else
 	{
 		context.Response.StatusCode = 200;
-		await context.Response.WriteAsync("OK!");
+		await context.Response.WriteAsync($"OK (instance {instanceId})");
 	}
 });
 
-Console.WriteLine("Starting owasp backend server...");
+Console.WriteLine($"Starting backend server (Instance {instanceId})...");
 app.Run();
 
