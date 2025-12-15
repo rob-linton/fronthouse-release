@@ -401,3 +401,4 @@ FodyWeavers.xsd
 FrontHouseAgent/FrontHouseAgent/.env
 *.env
 FrontHouseClient/.fronthouse-env
+.claude
