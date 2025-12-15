@@ -1,4 +1,0 @@
-{
-  "RedisConnection": "redis://localhost:6379",
-  "Prefix": "CLIENT:"
-}

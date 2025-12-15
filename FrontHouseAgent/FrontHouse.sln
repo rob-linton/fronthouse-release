@@ -22,8 +22,6 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Docs", "Docs", "{91130499-7
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseTestApi", "..\FrontHouseTestApi\FrontHouseTestApi.csproj", "{F2B32844-C888-4B16-A9DA-5C56A980B006}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouseDashboard", "..\FrontHouseDashboard\FrontHouseDashboard.csproj", "{96381DE3-F119-49DD-A355-07BD2E98141C}"
-EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "FrontHouse.Common", "..\FrontHouse.Common\FrontHouse.Common.csproj", "{96381DE3-F119-49DD-A355-07BD2E98141D}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Build", "Build", "{C8D926FC-CCEA-47AF-9EB7-99EEC1B18522}"
@@ -73,10 +71,6 @@ Global
 		{F2B32844-C888-4B16-A9DA-5C56A980B006}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{F2B32844-C888-4B16-A9DA-5C56A980B006}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{F2B32844-C888-4B16-A9DA-5C56A980B006}.Release|Any CPU.Build.0 = Release|Any CPU
-		{96381DE3-F119-49DD-A355-07BD2E98141C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{96381DE3-F119-49DD-A355-07BD2E98141C}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{96381DE3-F119-49DD-A355-07BD2E98141C}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{96381DE3-F119-49DD-A355-07BD2E98141C}.Release|Any CPU.Build.0 = Release|Any CPU
 		{96381DE3-F119-49DD-A355-07BD2E98141D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{96381DE3-F119-49DD-A355-07BD2E98141D}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{96381DE3-F119-49DD-A355-07BD2E98141D}.Release|Any CPU.ActiveCfg = Release|Any CPU
