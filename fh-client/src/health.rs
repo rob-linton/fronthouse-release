@@ -81,7 +81,10 @@ impl HealthChecker {
                 let healthy = status.is_success();
 
                 if healthy {
-                    debug!("Health check passed for {} (status: {})", upstream.url, status);
+                    debug!(
+                        "Health check passed for {} (status: {})",
+                        upstream.url, status
+                    );
                 } else {
                     debug!(
                         "Health check failed for {} (status: {})",
@@ -106,10 +109,7 @@ impl HealthChecker {
     }
 
     /// Start background health check loop for a load balancer
-    pub async fn start_background_checks(
-        self: Arc<Self>,
-        load_balancers: Vec<Arc<LoadBalancer>>,
-    ) {
+    pub async fn start_background_checks(self: Arc<Self>, load_balancers: Vec<Arc<LoadBalancer>>) {
         tokio::spawn(async move {
             info!("Health checker background task started");
 
@@ -155,7 +155,9 @@ impl HealthChecker {
                         } else {
                             // Health check failed, mark failure if not already dead
                             let new_status = upstream.mark_failure();
-                            if status_before != HealthStatus::Dead && new_status == HealthStatus::Dead {
+                            if status_before != HealthStatus::Dead
+                                && new_status == HealthStatus::Dead
+                            {
                                 warn!(
                                     "Upstream {} marked as Dead after failed health check",
                                     upstream.url

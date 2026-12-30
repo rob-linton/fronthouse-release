@@ -40,7 +40,9 @@ pub struct RedisState {
 
 impl RedisState {
     /// Create a new Redis state manager
-    pub async fn new(connection_string: &str) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+    pub async fn new(
+        connection_string: &str,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let config = RedisConfig::from_url(connection_string)?;
         let client = RedisClient::new(config, None, None, None);
 
@@ -97,13 +99,19 @@ impl RedisState {
     }
 
     /// Increment WebSocket connections for a tenant
-    pub async fn increment_websocket_connections(&self, tenant_id: &str) -> Result<i64, RedisError> {
+    pub async fn increment_websocket_connections(
+        &self,
+        tenant_id: &str,
+    ) -> Result<i64, RedisError> {
         let key = format!("fh:tenant:{}:metrics:websockets", tenant_id);
         self.client.incr(&key).await
     }
 
     /// Decrement WebSocket connections for a tenant
-    pub async fn decrement_websocket_connections(&self, tenant_id: &str) -> Result<i64, RedisError> {
+    pub async fn decrement_websocket_connections(
+        &self,
+        tenant_id: &str,
+    ) -> Result<i64, RedisError> {
         let key = format!("fh:tenant:{}:metrics:websockets", tenant_id);
         self.client.decr(&key).await
     }
@@ -187,7 +195,10 @@ impl RedisState {
 
             // Request count per route
             let _: () = pipeline
-                .incr(format!("fh:tenant:{}:metrics:requests:{}", t, metrics.route_id))
+                .incr(format!(
+                    "fh:tenant:{}:metrics:requests:{}",
+                    t, metrics.route_id
+                ))
                 .await
                 .unwrap_or_default();
 
@@ -249,7 +260,10 @@ impl RedisState {
             let _: () = pipeline.incr(&req_m_key).await.unwrap_or_default();
             let _: () = pipeline.expire(&req_m_key, 7200).await.unwrap_or_default(); // 2 hour TTL
             let _: () = pipeline.incr(&req_h_key).await.unwrap_or_default();
-            let _: () = pipeline.expire(&req_h_key, 172800).await.unwrap_or_default(); // 48 hour TTL
+            let _: () = pipeline
+                .expire(&req_h_key, 172800)
+                .await
+                .unwrap_or_default(); // 48 hour TTL
 
             // --- Global metrics ---
 

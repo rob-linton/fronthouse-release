@@ -43,15 +43,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     info!("Configuration loaded from: {}", CONFIG_FILE);
     info!("  Listen address: {}", config.server.listen_address);
     info!("  Tenant ID: {}", config.tenant.id);
-    info!("  Redis: {}", config.redis.connection_string);
+    info!("  Redis enabled: {}", config.redis.enabled);
     info!("  Config file routes: {}", config.routes.len());
 
     // Log load balancer settings
     info!("Load balancer settings:");
-    info!("  Dead upstream cooldown: {}s", config.loadbalancer.dead_upstream_cooldown);
-    info!("  Failures until dead: {}", config.loadbalancer.failures_until_dead);
-    info!("  Health check timeout: {}s", config.loadbalancer.health_check_timeout);
-    info!("  Default health check interval: {}s", config.loadbalancer.default_health_check_interval);
+    info!(
+        "  Dead upstream cooldown: {}s",
+        config.loadbalancer.dead_upstream_cooldown
+    );
+    info!(
+        "  Failures until dead: {}",
+        config.loadbalancer.failures_until_dead
+    );
+    info!(
+        "  Health check timeout: {}s",
+        config.loadbalancer.health_check_timeout
+    );
+    info!(
+        "  Default health check interval: {}s",
+        config.loadbalancer.default_health_check_interval
+    );
     info!("  Max retries: {}", config.loadbalancer.max_retries);
 
     // Create health checker
@@ -68,59 +80,72 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     // Log tenant mode
     if shared_routes.is_forced_tenant_mode() {
-        info!("Forced tenant mode: {}", shared_routes.forced_tenant_id().unwrap_or("unknown"));
+        info!(
+            "Forced tenant mode: {}",
+            shared_routes.forced_tenant_id().unwrap_or("unknown")
+        );
     } else {
         info!("Domain-first mode: tenant determined by Host header");
     }
 
     // Connect to Redis
-    let redis_state = match RedisState::new(&config.redis.connection_string).await {
-        Ok(state) => {
-            info!("Redis connection established");
-            let state = new_shared_state(state);
+    let redis_state = if !config.redis.enabled {
+        None
+    } else {
+        match RedisState::new(&config.redis.connection_string).await {
+            Ok(state) => {
+                info!("Redis connection established");
+                let state = new_shared_state(state);
 
-            // Try to load routes from Redis if enabled
-            if config.redis.routes_enabled {
-                // Load domain registry first (for domain-first routing)
-                if !shared_routes.is_forced_tenant_mode() {
-                    match shared_routes.load_domain_registry(&state).await {
+                // Try to load routes from Redis if enabled
+                if config.redis.routes_enabled {
+                    // Load domain registry first (for domain-first routing)
+                    if !shared_routes.is_forced_tenant_mode() {
+                        match shared_routes.load_domain_registry(&state).await {
+                            Ok(_) => {
+                                info!("Domain registry loaded from Redis");
+                            }
+                            Err(e) => {
+                                warn!("Failed to load domain registry from Redis: {}. Using config file routes.", e);
+                            }
+                        }
+                    }
+
+                    // Load legacy routes (for backward compatibility during migration)
+                    match shared_routes.load_from_redis(&state).await {
                         Ok(_) => {
-                            info!("Domain registry loaded from Redis");
+                            // Routes loaded from Redis
                         }
                         Err(e) => {
-                            warn!("Failed to load domain registry from Redis: {}. Using config file routes.", e);
+                            warn!(
+                                "Failed to load routes from Redis: {}. Using config file routes.",
+                                e
+                            );
                         }
                     }
+
+                    // Start pub/sub subscription for route updates
+                    shared_routes
+                        .clone()
+                        .start_subscription(state.clone(), config.redis.routes_channel.clone())
+                        .await;
+
+                    // Start health monitor for reconnection
+                    shared_routes
+                        .clone()
+                        .start_health_monitor(state.clone())
+                        .await;
                 }
 
-                // Load legacy routes (for backward compatibility during migration)
-                match shared_routes.load_from_redis(&state).await {
-                    Ok(_) => {
-                        // Routes loaded from Redis
-                    }
-                    Err(e) => {
-                        warn!("Failed to load routes from Redis: {}. Using config file routes.", e);
-                    }
-                }
-
-                // Start pub/sub subscription for route updates
-                shared_routes
-                    .clone()
-                    .start_subscription(state.clone(), config.redis.routes_channel.clone())
-                    .await;
-
-                // Start health monitor for reconnection
-                shared_routes.clone().start_health_monitor(state.clone()).await;
+                Some(state)
             }
-
-            Some(state)
-        }
-        Err(e) => {
-            error!(
-                "Failed to connect to Redis: {}. Continuing with config file routes only.",
-                e
-            );
-            None
+            Err(e) => {
+                error!(
+                    "Failed to connect to Redis: {}. Continuing with config file routes only.",
+                    e
+                );
+                None
+            }
         }
     };
 
@@ -160,7 +185,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
                 );
             }
         } else {
-            let upstream_url = lb.upstreams().first().map(|u| u.url.as_str()).unwrap_or("none");
+            let upstream_url = lb
+                .upstreams()
+                .first()
+                .map(|u| u.url.as_str())
+                .unwrap_or("none");
             info!("  Route {}: {}", route.path_prefix, upstream_url);
         }
     }
@@ -169,7 +198,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let load_balancers = current_routes.load_balancers();
     if load_balancers.iter().any(|lb| lb.health_checks_enabled()) {
         info!("Starting background health checker...");
-        health_checker.clone().start_background_checks(load_balancers).await;
+        health_checker
+            .clone()
+            .start_background_checks(load_balancers)
+            .await;
     } else {
         info!("No health checks configured - background health checker disabled");
     }
@@ -179,7 +211,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
     // Start TCP listener
     let listener = TcpListener::bind(addr).await?;
-    info!("Listening on {}", addr);
+    info!("Listening on {}", listener.local_addr()?);
+    let proxy_client = Arc::new(proxy::ProxyClient::new(health_checker));
 
     // Accept connections
     loop {
@@ -189,15 +222,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let config = shared_config.clone();
         let state = redis_state.clone();
         let routes = shared_routes.clone();
-        let health_checker = health_checker.clone();
+        let proxy_client = proxy_client.clone();
 
         tokio::spawn(async move {
             let service = service_fn(move |req: Request<Incoming>| {
                 let config = config.clone();
                 let state = state.clone();
                 let routes = routes.clone();
-                let health_checker = health_checker.clone();
-                async move { handle_request(req, config, state, routes, health_checker, remote_addr).await }
+                let proxy_client = proxy_client.clone();
+                async move {
+                    handle_request(req, config, state, routes, proxy_client, remote_addr).await
+                }
             });
 
             if let Err(e) = http1::Builder::new()
@@ -216,7 +251,7 @@ async fn handle_request(
     _shared_config: SharedConfig,
     state: Option<SharedState>,
     shared_routes: SharedRoutes,
-    health_checker: Arc<HealthChecker>,
+    proxy_client: Arc<proxy::ProxyClient>,
     remote_addr: SocketAddr,
 ) -> Result<Response<BoxBody<Bytes, hyper::Error>>, hyper::Error> {
     // Capture timing for latency metrics
@@ -237,11 +272,9 @@ async fn handle_request(
     info!("{} {} {} {}", remote_addr, method, host, path);
 
     // Domain-first route lookup (with lazy loading)
-    let route_result = shared_routes.find_route_for_request(
-        &host,
-        &path,
-        state.as_ref(),
-    ).await;
+    let route_result = shared_routes
+        .find_route_for_request(&host, &path, state.as_ref())
+        .await;
 
     // Handle route lookup result
     let (route, tenant_id) = match route_result {
@@ -303,16 +336,22 @@ async fn handle_request(
             upstream.increment_websocket();
 
             if let Some(ref state) = state_clone {
-                state.try_increment_websocket_connections(&tenant_id_clone).await;
+                state
+                    .try_increment_websocket_connections(&tenant_id_clone)
+                    .await;
             }
 
-            let result = websocket::handle_websocket_with_upstream(req, &upstream_url, state_clone.clone()).await;
+            let result =
+                websocket::handle_websocket_with_upstream(req, &upstream_url, state_clone.clone())
+                    .await;
 
             // Decrement WebSocket counter
             upstream.decrement_websocket();
 
             if let Some(ref state) = state_clone {
-                state.try_decrement_websocket_connections(&tenant_id_clone).await;
+                state
+                    .try_decrement_websocket_connections(&tenant_id_clone)
+                    .await;
             }
 
             // Log errors (but don't mark upstream as failed - WebSocket disconnects are expected)
@@ -321,19 +360,27 @@ async fn handle_request(
             }
         });
 
-        (proxy::empty_response(StatusCode::SWITCHING_PROTOCOLS), false, None, upstream_url_for_metrics)
+        (
+            proxy::empty_response(StatusCode::SWITCHING_PROTOCOLS),
+            false,
+            None,
+            upstream_url_for_metrics,
+        )
     } else {
         // Regular HTTP proxy with load balancing
         // Use per-tenant max_body_size from route's load balancer config
         let max_body_size = route.load_balancer.max_body_size;
 
-        match proxy::proxy_request(req, &route, health_checker, max_body_size, remote_addr).await {
+        match proxy_client
+            .proxy_request(req, &route, max_body_size, remote_addr)
+            .await
+        {
             Ok(response) => (response, false, None, String::new()),
             Err(e) => {
                 let error_msg = e.to_string();
                 error!("Proxy error: {}", error_msg);
                 (
-                    proxy::error_response(StatusCode::BAD_GATEWAY, &format!("Proxy error: {}", e)),
+                    proxy::error_response(StatusCode::BAD_GATEWAY, "Upstream request failed"),
                     true,
                     Some(error_msg),
                     String::new(), // Upstream URL not available without modifying proxy API
@@ -361,7 +408,11 @@ async fn handle_request(
 
             // For 5xx responses without explicit error message, use status text
             let error_text = error_msg.unwrap_or_else(|| {
-                response.status().canonical_reason().unwrap_or("Server Error").to_string()
+                response
+                    .status()
+                    .canonical_reason()
+                    .unwrap_or("Server Error")
+                    .to_string()
             });
 
             Some(ErrorLogEntry {

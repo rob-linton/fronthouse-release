@@ -30,7 +30,7 @@ impl std::fmt::Display for HealthStatus {
 pub struct Upstream {
     /// URL of the upstream server
     pub url: String,
-    /// Weight for weighted round-robin (not used yet, reserved for future)
+    /// Weight in the rotation. Zero is normalized to one.
     pub weight: u32,
     /// Current health status
     status: RwLock<HealthStatus>,
@@ -231,7 +231,7 @@ impl LoadBalancer {
     }
 
     /// Select the next available upstream using weighted round-robin
-    /// Skips Dead upstreams unless all are Dead
+    /// Skip upstreams in cooldown. Return None when all are unavailable.
     pub fn select(&self) -> Option<Arc<Upstream>> {
         if self.upstreams.is_empty() {
             return None;
@@ -244,10 +244,14 @@ impl LoadBalancer {
 
         // Weighted round-robin: try up to total_weight iterations
         for _ in 0..self.total_weight {
-            let position = self.current_index.fetch_add(1, Ordering::SeqCst) % self.total_weight as u64;
+            let position =
+                self.current_index.fetch_add(1, Ordering::SeqCst) % self.total_weight as u64;
 
             // Binary search to find which upstream this position maps to
-            let idx = match self.cumulative_weights.binary_search(&(position as u32 + 1)) {
+            let idx = match self
+                .cumulative_weights
+                .binary_search(&(position as u32 + 1))
+            {
                 Ok(i) => i,
                 Err(i) => i,
             };
@@ -260,8 +264,8 @@ impl LoadBalancer {
             }
         }
 
-        // All upstreams are dead - return the first one as last resort
-        Some(Arc::clone(&self.upstreams[0]))
+        // Respect cooldown even when every upstream is unavailable.
+        None
     }
 
     /// Simple uniform round-robin (when all weights are 1)
@@ -277,8 +281,8 @@ impl LoadBalancer {
             }
         }
 
-        // All upstreams are dead - return the first one as last resort
-        Some(Arc::clone(&self.upstreams[0]))
+        // Respect cooldown even when every upstream is unavailable.
+        None
     }
 
     /// Select an upstream for WebSocket connections using weighted selection
@@ -296,8 +300,12 @@ impl LoadBalancer {
 
         // Weighted selection: first pass for Healthy upstreams
         for _ in 0..self.total_weight {
-            let position = self.current_index.fetch_add(1, Ordering::SeqCst) % self.total_weight as u64;
-            let idx = match self.cumulative_weights.binary_search(&(position as u32 + 1)) {
+            let position =
+                self.current_index.fetch_add(1, Ordering::SeqCst) % self.total_weight as u64;
+            let idx = match self
+                .cumulative_weights
+                .binary_search(&(position as u32 + 1))
+            {
                 Ok(i) => i,
                 Err(i) => i,
             };
@@ -312,8 +320,12 @@ impl LoadBalancer {
 
         // Second pass: fall back to Suspected upstreams
         for _ in 0..self.total_weight {
-            let position = self.current_index.fetch_add(1, Ordering::SeqCst) % self.total_weight as u64;
-            let idx = match self.cumulative_weights.binary_search(&(position as u32 + 1)) {
+            let position =
+                self.current_index.fetch_add(1, Ordering::SeqCst) % self.total_weight as u64;
+            let idx = match self
+                .cumulative_weights
+                .binary_search(&(position as u32 + 1))
+            {
                 Ok(i) => i,
                 Err(i) => i,
             };
@@ -540,6 +552,35 @@ mod tests {
     }
 
     #[test]
+    fn all_backends_in_cooldown_then_one_recovers() {
+        for weight in [1, 3] {
+            let configs = vec![
+                UpstreamConfig {
+                    url: "http://localhost:8081".into(),
+                    weight,
+                },
+                UpstreamConfig {
+                    url: "http://localhost:8082".into(),
+                    weight: 1,
+                },
+            ];
+            let cfg = LoadBalancerConfig {
+                failures_until_dead: 1,
+                dead_upstream_cooldown: 60,
+                ..test_lb_config()
+            };
+            let pool = LoadBalancer::new(configs, &cfg, None, None);
+            for target in pool.upstreams() {
+                target.mark_failure();
+            }
+            assert!(pool.select().is_none());
+            assert!(pool.select_for_websocket().is_none());
+            pool.upstreams()[1].mark_success();
+            assert_eq!(pool.select().unwrap().url, "http://localhost:8082");
+        }
+    }
+
+    #[test]
     fn test_select_next_excluding() {
         let configs = vec![
             UpstreamConfig {
@@ -594,7 +635,7 @@ mod tests {
         // server2 should have ~50 selections (±15 for variance)
         let server2_count = *counts.get("http://server2:8080").unwrap_or(&0);
         assert!(
-            server2_count >= 35 && server2_count <= 65,
+            (35..=65).contains(&server2_count),
             "server2 got {} selections, expected ~50",
             server2_count
         );
@@ -603,12 +644,12 @@ mod tests {
         let server1_count = *counts.get("http://server1:8080").unwrap_or(&0);
         let server3_count = *counts.get("http://server3:8080").unwrap_or(&0);
         assert!(
-            server1_count >= 10 && server1_count <= 40,
+            (10..=40).contains(&server1_count),
             "server1 got {} selections, expected ~25",
             server1_count
         );
         assert!(
-            server3_count >= 10 && server3_count <= 40,
+            (10..=40).contains(&server3_count),
             "server3 got {} selections, expected ~25",
             server3_count
         );
@@ -677,12 +718,12 @@ mod tests {
 
         // Each should get ~50 selections (±20 for variance)
         assert!(
-            server1_count >= 30 && server1_count <= 70,
+            (30..=70).contains(&server1_count),
             "server1 got {} selections, expected ~50",
             server1_count
         );
         assert!(
-            server2_count >= 30 && server2_count <= 70,
+            (30..=70).contains(&server2_count),
             "server2 got {} selections, expected ~50",
             server2_count
         );

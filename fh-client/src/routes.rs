@@ -190,8 +190,8 @@ impl HostPattern {
     pub fn parse(pattern: &str) -> Self {
         if pattern == "*" {
             HostPattern::Any
-        } else if pattern.starts_with("*.") {
-            HostPattern::Wildcard(pattern[2..].to_string())
+        } else if let Some(suffix) = pattern.strip_prefix("*.") {
+            HostPattern::Wildcard(suffix.to_lowercase())
         } else {
             HostPattern::Exact(pattern.to_lowercase())
         }
@@ -210,7 +210,8 @@ impl HostPattern {
                 // For *.example.com, match foo.example.com but not example.com
                 host_without_port.ends_with(suffix)
                     && host_without_port.len() > suffix.len()
-                    && host_without_port.as_bytes()[host_without_port.len() - suffix.len() - 1] == b'.'
+                    && host_without_port.as_bytes()[host_without_port.len() - suffix.len() - 1]
+                        == b'.'
             }
         }
     }
@@ -368,7 +369,10 @@ impl RouteTable {
 
     /// Get all load balancers (for health checker registration)
     pub fn load_balancers(&self) -> Vec<Arc<LoadBalancer>> {
-        self.routes.iter().map(|r| Arc::clone(&r.load_balancer)).collect()
+        self.routes
+            .iter()
+            .map(|r| Arc::clone(&r.load_balancer))
+            .collect()
     }
 }
 
@@ -433,7 +437,10 @@ impl DynamicRoutes {
 
     /// Load domain registry from Redis
     /// This downloads all fh:domain:* keys and builds the domain -> tenant mapping
-    pub async fn load_domain_registry(&self, state: &SharedState) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    pub async fn load_domain_registry(
+        &self,
+        state: &SharedState,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let client = state.client();
 
         // Method 1: Scan for all fh:domain:* keys
@@ -480,7 +487,11 @@ impl DynamicRoutes {
     }
 
     /// Get tenant config from cache, or lazy-load from Redis if not cached
-    pub async fn get_tenant(&self, tenant_id: &str, state: &SharedState) -> Option<Arc<CachedTenant>> {
+    pub async fn get_tenant(
+        &self,
+        tenant_id: &str,
+        state: &SharedState,
+    ) -> Option<Arc<CachedTenant>> {
         // Check cache first
         if let Some(cached) = self.tenant_cache.get(tenant_id) {
             return Some(cached);
@@ -490,7 +501,8 @@ impl DynamicRoutes {
         match self.load_tenant_from_redis(tenant_id, state).await {
             Ok(Some(tenant)) => {
                 let tenant = Arc::new(tenant);
-                self.tenant_cache.insert(tenant_id.to_string(), tenant.clone());
+                self.tenant_cache
+                    .insert(tenant_id.to_string(), tenant.clone());
                 Some(tenant)
             }
             Ok(None) => {
@@ -579,7 +591,11 @@ impl DynamicRoutes {
         // Sort by priority (highest first)
         routes.sort_by(|a, b| b.priority.cmp(&a.priority));
 
-        info!("Lazy-loaded {} routes for tenant {}", routes.len(), tenant_id);
+        info!(
+            "Lazy-loaded {} routes for tenant {}",
+            routes.len(),
+            tenant_id
+        );
 
         Ok(Some(CachedTenant {
             routes,
@@ -694,7 +710,10 @@ impl DynamicRoutes {
     }
 
     /// Load routes from Redis for all tenants
-    pub async fn load_from_redis(&self, state: &SharedState) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    pub async fn load_from_redis(
+        &self,
+        state: &SharedState,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let client = state.client();
 
         // Get all tenant IDs
@@ -796,18 +815,18 @@ impl DynamicRoutes {
     }
 
     /// Load routes for a specific tenant from Redis
-    pub async fn reload_tenant(&self, state: &SharedState, _tenant_id: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    pub async fn reload_tenant(
+        &self,
+        state: &SharedState,
+        _tenant_id: &str,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         // For simplicity, reload all routes
         // A more optimized version would only reload the specific tenant
         self.load_from_redis(state).await
     }
 
     /// Start the pub/sub subscription for route updates
-    pub async fn start_subscription(
-        self: Arc<Self>,
-        state: SharedState,
-        channel: String,
-    ) {
+    pub async fn start_subscription(self: Arc<Self>, state: SharedState, channel: String) {
         let routes = self.clone();
 
         tokio::spawn(async move {
@@ -868,7 +887,8 @@ impl DynamicRoutes {
                     // Domain registry updates (immediate)
                     "domain_added" => {
                         if let (Some(domain), Some(tenant_id)) = (&msg.domain, &msg.tenant_id) {
-                            self.domain_registry.insert(domain.clone(), tenant_id.clone());
+                            self.domain_registry
+                                .insert(domain.clone(), tenant_id.clone());
                             info!("Added domain {} -> tenant {}", domain, tenant_id);
                         }
                     }
@@ -880,7 +900,8 @@ impl DynamicRoutes {
                     }
                     "domain_changed" => {
                         if let (Some(domain), Some(tenant_id)) = (&msg.domain, &msg.tenant_id) {
-                            self.domain_registry.insert(domain.clone(), tenant_id.clone());
+                            self.domain_registry
+                                .insert(domain.clone(), tenant_id.clone());
                             info!("Changed domain {} -> tenant {}", domain, tenant_id);
                         }
                     }

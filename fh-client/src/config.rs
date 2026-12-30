@@ -25,6 +25,9 @@ pub struct ServerConfig {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct RedisConfig {
+    /// Older configs enabled Redis implicitly. The local example opts out.
+    #[serde(default = "default_redis_enabled")]
+    pub enabled: bool,
     pub connection_string: String,
     /// Enable dynamic route loading from Redis (default: true)
     #[serde(default = "default_routes_enabled")]
@@ -32,6 +35,10 @@ pub struct RedisConfig {
     /// Pub/sub channel for route update notifications
     #[serde(default = "default_routes_channel")]
     pub routes_channel: String,
+}
+
+fn default_redis_enabled() -> bool {
+    true
 }
 
 fn default_routes_enabled() -> bool {
@@ -76,7 +83,7 @@ pub struct LoadBalancerConfig {
     /// Default health check interval in seconds if not specified per-route
     #[serde(default = "default_health_interval")]
     pub default_health_check_interval: u64,
-    /// Maximum retry attempts per request; 0 = no retries
+    /// A positive value permits one retry for read-only requests
     #[serde(default = "default_max_retries")]
     pub max_retries: u32,
     /// Maximum request body size in bytes (default: 10MB)
@@ -126,7 +133,10 @@ impl LoadBalancerConfig {
     /// Merge Redis config values into this config, using self as defaults.
     /// Any field present in the Redis hash overrides the config file value.
     /// Invalid values (parse errors) fall back to config file defaults.
-    pub fn merge_from_redis(&self, redis_config: &std::collections::HashMap<String, String>) -> Self {
+    pub fn merge_from_redis(
+        &self,
+        redis_config: &std::collections::HashMap<String, String>,
+    ) -> Self {
         Self {
             dead_upstream_cooldown: redis_config
                 .get("dead_upstream_cooldown")

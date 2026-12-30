@@ -3,7 +3,7 @@ use hyper::body::Incoming;
 use hyper::upgrade::Upgraded;
 use hyper::{Request, Uri};
 use hyper_util::rt::TokioIo;
-use tokio_tungstenite::tungstenite::protocol::{CloseFrame, frame::coding::CloseCode};
+use tokio_tungstenite::tungstenite::protocol::{frame::coding::CloseCode, CloseFrame};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{connect_async, WebSocketStream};
 use tracing::{debug, error, info};
@@ -34,12 +34,13 @@ pub async fn handle_websocket_with_upstream(
     };
     let upstream_host = upstream_uri.host().ok_or("No host in upstream URL")?;
     // Fix port detection: use 443 for https/wss, 80 for http/ws
-    let upstream_port = upstream_uri.port_u16().unwrap_or_else(|| {
-        match upstream_uri.scheme_str() {
-            Some("https") | Some("wss") => 443,
-            _ => 80,
-        }
-    });
+    let upstream_port =
+        upstream_uri
+            .port_u16()
+            .unwrap_or_else(|| match upstream_uri.scheme_str() {
+                Some("https") | Some("wss") => 443,
+                _ => 80,
+            });
 
     let path_and_query = req
         .uri()

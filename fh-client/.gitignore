@@ -1,1 +1,10 @@
 /target/
+/fh-client
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.log
+.DS_Store
+__pycache__/
