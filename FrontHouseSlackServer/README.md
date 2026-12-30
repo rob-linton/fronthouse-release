@@ -1,5 +1,7 @@
 # FrontHouseSlackServer
 
+> Component reference for a .NET 8 service. Use isolated resources and keep credentials out of Git. The [loopback demo](../README.md#reproduce-a-failure-on-loopback) does not require this service.
+
 ## Overview
 
 **FrontHouseSlackServer** is an ASP.NET Core Web API that integrates Slack with the FrontHouse Web Application Firewall (WAF) management system. It enables users to manage WAF tenants and perform security operations directly from Slack using slash commands. The backend uses AWS S3 for lightweight state and configuration storage, making it suitable for serverless or containerized deployments.
@@ -35,8 +37,9 @@
 
 ### 1. Clone the Repository
 ```sh
-git clone <this-repo-url>
-cd FrontHouseSlackServer
+
+   git clone https://github.com/rob-linton/fronthouse.git
+cd fronthouse/FrontHouseSlackServer
 ```
 
 ### 2. Configure Environment Variables
@@ -117,4 +120,4 @@ The server will listen for HTTP POST requests from Slack at `/slack/command`.
 
 ## License
 
-MIT (or specify your license here) 
+First-party FrontHouse code by Rob Linton is available under the [MIT licence](../LICENSE).

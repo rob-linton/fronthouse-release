@@ -2,18 +2,9 @@
 
 A Flutter web admin dashboard for managing fh-client tenants, domains, routes, and viewing real-time metrics.
 
-## Implementation Status
+## Review scope
 
-| Stage | Feature | Status |
-|-------|---------|--------|
-| 1 | Foundation & Authentication | ✅ Complete |
-| 2 | Tenant Management | ✅ Complete |
-| 3 | Domain Management & DNS Verification | ✅ Complete |
-| 4 | Route Management | ✅ Complete |
-| 5 | Config, Quota & API Keys | ✅ Complete |
-| 6 | Real-Time Metrics Dashboard | ✅ Complete |
-| 7 | Super-Admin Features | ✅ Complete |
-| 8 | Polish & Production | ✅ Complete |
+The web UI and Dart service are a development implementation. For an independent demonstration without Redis, use the [Rust loopback demo](../README.md#reproduce-a-failure-on-loopback). The proxy checks do not verify this dashboard.
 
 ## Features
 
@@ -36,7 +27,7 @@ A Flutter web admin dashboard for managing fh-client tenants, domains, routes, a
 ┌─────────────────────────────────────────────────────────────────┐
 │                     fh-admin (Single Package)                   │
 ├─────────────────────────────────────────────────────────────────┤
-│  Flutter Web App        ◄──── HTTP/WS ────►    Dart Backend    │
+│  Flutter Web App        ◄──── HTTP    ────►    Dart Backend    │
 │  (Admin Dashboard)                              (shelf + redis) │
 └─────────────────────────────────────────────────────────────────┘
                                                        │
@@ -46,49 +37,28 @@ A Flutter web admin dashboard for managing fh-client tenants, domains, routes, a
 
 The app bundles a Dart backend (using shelf) because Flutter web cannot connect directly to Redis.
 
-## Quick Start
+## Local checks
 
-```bash
-# Prerequisites
-# - Flutter 3.x installed
-# - Redis running on localhost:6379
+Use Flutter with Dart 3.9.2 or a later compatible 3.x SDK. From `fh-admin/`, run these checks before connecting the application to data.
 
-# Install dependencies
+```sh
 flutter pub get
-
-# Build Flutter web
+flutter test test/widget_test.dart
 flutter build web
-
-# Start the server
-dart run bin/server.dart --super-password="$SUPER_PASSWORD"
-
-# Open http://localhost:8888
 ```
 
-## CLI Options
+The test file exercises models. The web build creates static assets in `build/web`. These steps do not validate a live Redis instance.
 
-```
-dart run bin/server.dart [options]
+## Local server
 
-Options:
-  -r, --redis=URL           Redis connection string (default: redis://127.0.0.1:6379)
-  -p, --port=PORT           HTTP server port (default: 8888)
-  -s, --super-password="$SUPER_PASSWORD"  Super-admin password (required)
-      --cors-origin=URL     CORS origin for development
-      --dev                 Development mode (enables CORS)
-  -o, --open                Auto-open browser
-  -h, --help                Show help
+The [launcher](bin/server.dart) starts the [Shelf service](server/server.dart) on IPv4 loopback and serves the built web app. Set `SUPER_PASSWORD` to a fresh secret in your environment. Use a dedicated disposable Redis instance on loopback. The administrative browser includes Redis writes and raw commands. Do not point it at a database with real data.
+
+```sh
+# With SUPER_PASSWORD already set and the web app built
+REDIS_URL=redis://127.0.0.1:6379 PORT=8888 dart run bin/server.dart
 ```
 
-## Development
-
-```bash
-# Terminal 1: Run Flutter with hot reload
-flutter run -d chrome --web-port=3000
-
-# Terminal 2: Run backend with CORS enabled
-dart run bin/server.dart --dev --cors-origin=http://localhost:3000 --super-password="$SUPER_PASSWORD"
-```
+Open `http://127.0.0.1:8888`. Stop the server with Ctrl+C. The launcher accepts environment variables only. Set `REDIS_URL` to `redis://127.0.0.1:PORT` for a dedicated instance on a different local port. No password or remote address is accepted in that URL. The optional `./start.sh --dev` workflow assumes ports 3000 and 8888. These are development instructions. The complete UI and Redis integration remain unverified.
 
 ## Project Structure
 
@@ -165,7 +135,7 @@ fh-admin/
 Users log in with their tenant ID and password. Passwords are stored as bcrypt hashes in Redis at `fh:tenant:{id}:password`.
 
 ### Super Admin
-A master password (set via CLI) grants access to all tenants and admin features.
+A master password (set through `SUPER_PASSWORD`) grants access to all tenants and admin features.
 
 ## Screens
 
@@ -311,4 +281,4 @@ The app includes comprehensive error handling:
 
 ## License
 
-Proprietary - FrontHouse
+First-party FrontHouse code by Rob Linton is available under the [MIT licence](../LICENSE).

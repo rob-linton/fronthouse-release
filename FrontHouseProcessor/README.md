@@ -1,4 +1,6 @@
-﻿# FrontHouseProcessor
+# FrontHouseProcessor
+
+> This .NET 8 component uses external services. Use isolated test resources and credentials. The [loopback demonstration](../README.md#reproduce-a-failure-on-loopback) runs independently.
 
 **FrontHouseProcessor** is a distributed, horizontally-scalable Kinesis stream processor written in C#. It is designed to identify and track new values from Kinesis JSON records based on configurable keys (such as `url`, `source_ip`, etc.), store them in Redis, and notify all other processor instances to update their in-memory lookup tables.
 
@@ -248,7 +250,6 @@ Arbitrary string (e.g., "update")
 
 Let me know if you'd like this versioned with JSON schemas for external integrations.
 
+## License
 
-
-
-
+First-party FrontHouse code by Rob Linton is available under the [MIT licence](../LICENSE). See [third-party notices](../THIRD_PARTY.md).

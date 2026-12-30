@@ -1,4 +1,6 @@
-﻿# Redis API Auth App
+# Redis API Auth App
+
+> Component reference for a .NET 8 service. Use isolated resources and keep credentials out of Git. The [loopback demo](../README.md#reproduce-a-failure-on-loopback) does not require this service.
 
 A secure and minimal REST API built with .NET 8 and Redis, designed to handle lookup queries and API token management with the following features:
 
@@ -54,7 +56,7 @@ Environment variables (in `.env` file):
 
 ```env
 REDIS_CONNECTION=localhost:6379
-ADMIN_TOKEN=supersecret
+ADMIN_TOKEN=replace-with-a-local-value
 ```
 
 ---
@@ -131,7 +133,7 @@ dotnet run
 ---
 
 ## 📄 License
-MIT License
+First-party FrontHouse code by Rob Linton is available under the [MIT licence](../LICENSE).
 
 ## Environment Variables
 

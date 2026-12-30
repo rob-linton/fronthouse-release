@@ -4,7 +4,7 @@ A Rust HTTP reverse proxy that routes requests by host and path, distributes tra
 
 ## Watch failover on your own machine
 
-From the repository root, run this with stable Rust, Cargo and Python 3.9 or later. The first build downloads the locked Rust dependencies.
+From the `fh-client/` directory, run this with stable Rust, Cargo and Python 3.9 or later. The first build downloads the locked Rust dependencies.
 
 ```sh
 python3 scripts/demo.py
@@ -37,6 +37,10 @@ The supplied [configuration](fh-client.config) listens on `127.0.0.1:8080` and e
 
 ## Scope and history
 
-This repository extracts the Rust proxy from the FrontHouse project. Its 20 original proxy revisions date from 15–16 December 2025. The directory moved to the repository root, which changes Git object IDs. Original author and committer times, time zones, messages and co-author trailers are retained. The standalone changes are separate, newly dated commits. See the [history and changes](docs/history.md).
+The [FrontHouse application](../README.md) includes a separate .NET client, a dashboard and supporting services. The Rust proxy was first developed on 15–16 December 2025. The [history notes](docs/history.md) describe the later local defaults, connection reuse and failover changes.
 
-This is an engineering sample. It does not implement the rest of the FrontHouse firewall or management platform. The demo covers local HTTP. Review [trust boundaries and limitations](docs/design.md#deployment-boundaries) before connecting real services.
+The demo covers local HTTP. Review [trust boundaries and limitations](docs/design.md#deployment-boundaries) before connecting real services.
+
+## License
+
+Rob Linton · [MIT](../LICENSE)

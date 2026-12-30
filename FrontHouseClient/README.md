@@ -1,4 +1,6 @@
-﻿# 🏠 FrontHouseClient
+# 🏠 FrontHouseClient
+
+> This .NET 8 component uses external services. Use isolated test resources and credentials. The [loopback demonstration](../README.md#reproduce-a-failure-on-loopback) runs independently.
 
 **FrontHouseClient** is a modular, high-performance reverse proxy with smart request filtering, rate limiting, mTLS support, and adaptive behavior based on real-time analytics. Built for privacy-aware routing, resilience to abuse, and observability across distributed environments.
 
@@ -433,4 +435,6 @@ Example:
 }
 ```
 
+## License
 
+First-party FrontHouse code by Rob Linton is available under the [MIT licence](../LICENSE). See [third-party notices](../THIRD_PARTY.md).

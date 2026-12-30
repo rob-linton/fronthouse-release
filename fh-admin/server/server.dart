@@ -174,22 +174,29 @@ Future<void> startServer(ServerConfig config) async {
         );
   }
 
-  // Cascade: API routes first, then static files
+  // Authentication applies to protected API routes. The login page is public.
+  final api = Cascade()
+      .add(apiRouter.call)
+      .add(authMiddleware(protectedRouter.call))
+      .handler;
   final handler = const Pipeline()
       .addMiddleware(logRequests())
       .addMiddleware(corsMiddleware)
-      .addHandler(
-        Cascade()
-            .add(apiRouter.call)
-            .add(Pipeline().addMiddleware(authMiddleware).addHandler(protectedRouter.call).call)
-            .add(staticHandler)
-            .handler,
-      );
+      .addHandler((Request request) {
+    final origin = request.headers['origin'];
+    if (origin != null &&
+        origin != 'http://localhost:${config.port}' &&
+        origin != 'http://127.0.0.1:${config.port}' &&
+        origin != config.corsOrigin) {
+      return Response.forbidden('Local origins only');
+    }
+    return request.url.path.startsWith('api/') ? api(request) : staticHandler(request);
+  });
 
   // Start the server
   final server = await shelf_io.serve(
     handler,
-    InternetAddress.anyIPv4,
+    InternetAddress.loopbackIPv4,
     config.port,
   );
 

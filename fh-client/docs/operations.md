@@ -17,9 +17,11 @@ Run the binary from a directory containing `fh-client.config`. The file is TOML.
 | `loadbalancer.max_retries` | Zero disables fallback. A positive value allows one alternate attempt on an eligible read. |
 | `loadbalancer.max_body_size` | Accepted body size in bytes |
 
-Restart after local edits. The file watcher can reload a configuration object, but it does not rebuild every active pool and listener. The [original Redis schema](../REDIS.md) also documents the larger platform. Treat it as historical context. Some keys refer to services outside this extraction.
+Restart after local edits. The file watcher can reload a configuration object, but it does not rebuild every active pool and listener. The [original Redis schema](../REDIS.md) also documents the larger platform. Treat it as historical context. Some keys refer to other FrontHouse services.
 
 ## Verification
+
+Run these commands from `fh-client/`. The demo assumes Cargo builds for the default host target.
 
 ```sh
 cargo fmt --check
@@ -28,7 +30,7 @@ cargo test --locked
 python3 scripts/demo.py
 ```
 
-These are the [CI checks](../.github/workflows/ci.yml). The Rust tests cover weighted and uniform selection, host patterns, state transitions and the all-down case. The Python check builds the debug binary and sends requests over real local sockets. It creates all configuration in a temporary directory.
+These are the [CI checks](../../.github/workflows/ci.yml). The Rust tests cover weighted and uniform selection, host patterns, state transitions and the all-down case. The Python check builds the debug binary and sends requests over real local sockets. It creates all configuration in a temporary directory.
 
 ## Troubleshooting
 

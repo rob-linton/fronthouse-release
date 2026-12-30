@@ -17,15 +17,16 @@ NC='\033[0m' # No Color
 SUPER_PASSWORD="${SUPER_PASSWORD:-}"
 REDIS_URL="${REDIS_URL:-redis://127.0.0.1:6379}"
 PORT="${PORT:-8888}"
-DEV_MODE="${DEV_MODE:-true}"
+DEV_MODE="${DEV_MODE:-false}"
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
   case $1 in
     --super-password=*)
-      SUPER_PASSWORD="${1#*=}"
-      shift
+      echo "Set SUPER_PASSWORD in your environment instead of passing it on the command line." >&2
+      exit 1
       ;;
+
     --redis=*)
       REDIS_URL="${1#*=}"
       shift
@@ -56,7 +57,7 @@ while [[ $# -gt 0 ]]; do
       exit 0
       ;;
     *)
-      echo -e "${RED}Unknown option: $1${NC}"
+      echo -e "${RED}Unknown option${NC}"
       exit 1
       ;;
   esac
@@ -78,19 +79,13 @@ if ! command -v dart &> /dev/null; then
     exit 1
 fi
 
-# Check if Redis is running
-if ! command -v redis-cli &> /dev/null; then
-    echo -e "${YELLOW}Warning: redis-cli not found. Cannot verify Redis connection.${NC}"
-else
-    REDIS_HOST=$(echo $REDIS_URL | sed -E 's|redis://([^:]+):.*|\1|')
-    REDIS_PORT=$(echo $REDIS_URL | sed -E 's|redis://[^:]+:([0-9]+).*|\1|')
-    if ! redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" ping &> /dev/null; then
-        echo -e "${RED}Cannot connect to Redis at $REDIS_URL${NC}"
-        echo -e "${YELLOW}Please ensure Redis is running.${NC}"
-        exit 1
-    fi
-    echo -e "${GREEN}✓ Redis connected${NC}"
+# The Dart launcher also validates these settings before connecting.
+: "${SUPER_PASSWORD:?Set SUPER_PASSWORD for an isolated local test instance}"
+if ! [[ "$REDIS_URL" =~ ^redis://127\.0\.0\.1:[0-9]{1,5}$ ]]; then
+    echo "Use a local redis://127.0.0.1:PORT URL." >&2
+    exit 1
 fi
+export SUPER_PASSWORD REDIS_URL PORT DEV_MODE
 
 # Get dependencies if needed
 if [ ! -d ".dart_tool" ]; then
@@ -110,12 +105,8 @@ if [ "$DEV_MODE" = "true" ]; then
     echo ""
 
     # Start backend in background
-    dart run bin/server.dart \
-        --redis="$REDIS_URL" \
-        --port="$PORT" \
-        --super-password="$SUPER_PASSWORD" \
-        --dev \
-        --cors-origin=http://localhost:3000 &
+    dart run bin/server.dart &
+
     BACKEND_PID=$!
 
     # Cleanup on exit
@@ -140,9 +131,5 @@ else
     echo -e "${YELLOW}Press Ctrl+C to stop${NC}"
     echo ""
 
-    dart run bin/server.dart \
-        --redis="$REDIS_URL" \
-        --port="$PORT" \
-        --super-password="$SUPER_PASSWORD" \
-        --open
+    dart run bin/server.dart
 fi

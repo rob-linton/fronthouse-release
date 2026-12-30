@@ -1,5 +1,7 @@
 # FrontHouseGitServer
 
+> Component reference for a .NET 8 service. Use isolated resources and keep credentials out of Git. The [loopback demo](../README.md#reproduce-a-failure-on-loopback) does not require this service.
+
 FrontHouseGitServer is a .NET 8.0 web application designed to interact with AWS S3 services. It utilizes the AWS SDK for S3 and DotNetEnv for environment variable management.
 
 ## Prerequisites
@@ -55,4 +57,4 @@ Contributions are welcome! Please fork the repository and submit a pull request.
 
 ## License
 
-This project is licensed under the MIT License. 
+First-party FrontHouse code by Rob Linton is available under the [MIT licence](../LICENSE).
