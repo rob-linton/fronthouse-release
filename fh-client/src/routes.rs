@@ -338,7 +338,7 @@ impl RouteTable {
             .collect();
 
         // Sort by priority (highest first)
-        routes.sort_by(|a, b| b.priority.cmp(&a.priority));
+        routes.sort_by_key(|route| std::cmp::Reverse(route.priority));
 
         Self {
             routes,
@@ -589,7 +589,7 @@ impl DynamicRoutes {
         }
 
         // Sort by priority (highest first)
-        routes.sort_by(|a, b| b.priority.cmp(&a.priority));
+        routes.sort_by_key(|route| std::cmp::Reverse(route.priority));
 
         info!(
             "Lazy-loaded {} routes for tenant {}",
@@ -797,7 +797,7 @@ impl DynamicRoutes {
         }
 
         // Sort by priority (highest first)
-        all_routes.sort_by(|a, b| b.priority.cmp(&a.priority));
+        all_routes.sort_by_key(|route| std::cmp::Reverse(route.priority));
 
         info!(
             "Loaded {} routes from Redis for {} tenants",

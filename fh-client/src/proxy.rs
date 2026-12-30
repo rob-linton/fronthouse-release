@@ -65,14 +65,14 @@ pub fn empty_response(status: StatusCode) -> Response<BoxBody<Bytes, hyper::Erro
 }
 
 /// Buffer an incoming request body with size limit
-/// Returns the buffered bytes, or an error response if the body is too large
+/// Keep error data small until the caller constructs the HTTP response.
 pub async fn buffer_body(
     body: Incoming,
     max_size: usize,
-) -> Result<Bytes, Response<BoxBody<Bytes, hyper::Error>>> {
+) -> Result<Bytes, (StatusCode, &'static str)> {
     let collected = match http_body_util::Limited::new(body, max_size).collect().await {
         Err(err) if err.is::<http_body_util::LengthLimitError>() => {
-            return Err(error_response(
+            return Err((
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "Request exceeds configured body limit",
             ));
@@ -80,10 +80,7 @@ pub async fn buffer_body(
         Ok(c) => c,
         Err(e) => {
             error!("Failed to read request body: {}", e);
-            return Err(error_response(
-                StatusCode::BAD_REQUEST,
-                "Failed to read request body",
-            ));
+            return Err((StatusCode::BAD_REQUEST, "Failed to read request body"));
         }
     };
 
@@ -140,7 +137,7 @@ impl ProxyClient {
         // Buffer the body (enables retry on failover)
         let body_bytes = match buffer_body(body, max_body_size).await {
             Ok(bytes) => bytes,
-            Err(error_response) => return Ok(error_response),
+            Err((status, message)) => return Ok(error_response(status, message)),
         };
 
         if !body_bytes.is_empty() {
