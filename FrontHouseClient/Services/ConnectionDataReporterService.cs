@@ -36,7 +36,6 @@ namespace FrontHouseClient.Services
             
             Console.WriteLine("[ConnectionDataReporter] Service initialized");
             Console.WriteLine($"[ConnectionDataReporter]   API URL: {_apiBaseUrl}");
-            Console.WriteLine($"[ConnectionDataReporter]   API Key: {_apiKey.Substring(0, Math.Min(8, _apiKey.Length))}...");
         }
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -221,7 +220,6 @@ namespace FrontHouseClient.Services
                             response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                         {
                             Console.WriteLine($"[ConnectionDataReporter] ⚠️  AUTHENTICATION ERROR: Check your API_KEY and TOKEN environment variables");
-                            Console.WriteLine($"[ConnectionDataReporter]    Current API_KEY: {_apiKey.Substring(0, Math.Min(8, _apiKey.Length))}...");
                             return; // Don't retry auth errors
                         }
                         

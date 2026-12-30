@@ -42,6 +42,6 @@ var app = builder.Build();
 app.UseMiddleware<AcmeHttpChallengeMiddleware>();
 
 // Test route
-app.MapGet("/", () => "Hello via HTTPS with Let's Encrypt!");
+app.MapGet("/", () => "ACME HTTP challenge service");
 
 await app.RunAsync();

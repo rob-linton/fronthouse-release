@@ -39,15 +39,18 @@ The app bundles a Dart backend (using shelf) because Flutter web cannot connect 
 
 ## Local checks
 
-Use Flutter with Dart 3.9.2 or a later compatible 3.x SDK. From `fh-admin/`, run these checks before connecting the application to data.
+The checked-in lockfile was resolved with Flutter 3.44.2 and Dart 3.12.2. Run the following from `fh-admin/` to reproduce that setup before connecting the application to data.
 
 ```sh
-flutter pub get
-flutter test test/widget_test.dart
-flutter build web
+flutter pub get --enforce-lockfile
+flutter analyze --no-pub
+flutter test --no-pub test/widget_test.dart test/api_client_test.dart
+flutter build web --no-pub
 ```
 
-The test file exercises models. The web build creates static assets in `build/web`. These steps do not validate a live Redis instance.
+With a populated package cache, add `--offline` to the first command. The project still declares Dart `^3.9.2`. Other compatible Flutter releases can pin different versions of SDK dependencies. Use ordinary `flutter pub get` on those releases and review any local lockfile changes.
+
+The tests exercise tenant models and verify that a mocked login keeps request and response bodies out of console logs. The web build creates static assets in `build/web`. These checks run without a Redis instance or real credentials.
 
 ## Local server
 

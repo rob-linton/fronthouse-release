@@ -402,3 +402,18 @@ FrontHouseAgent/FrontHouseAgent/.env
 *.env
 FrontHouseClient/.fronthouse-env
 .claude
+
+# Private runtime configuration and certificate material
+.env.*
+!.env.example
+.env-*
+!.env-example
+env-production
+.fronthouse-env
+*.pem
+*.p12
+*.key
+certs/
+FrontHouseClient/config.json
+FrontHouseClient/logs/
+FrontHouseClient/owasp/

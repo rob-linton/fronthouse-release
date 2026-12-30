@@ -1,0 +1,21 @@
+# Keep local configuration and key material out of every service build context.
+.git
+**/.env
+**/.env.*
+**/.env-*
+**/*.env
+**/.fronthouse-env
+**/env-production
+**/certs
+**/*.pfx
+**/*.pem
+**/*.key
+**/*.p12
+FrontHouseClient/config.json
+**/bin/Debug
+**/bin/Release
+**/obj
+**/target
+**/.dart_tool
+FrontHouseClient/logs
+FrontHouseClient/owasp

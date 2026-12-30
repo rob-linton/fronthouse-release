@@ -15,7 +15,7 @@ class MetricsHandlers {
     required this.authService,
   });
 
-  /// GET /api/tenants/<id>/metrics/summary - Get metrics summary
+  /// `GET /api/tenants/<id>/metrics/summary` - Get metrics summary
   Future<Response> getSummary(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -65,7 +65,7 @@ class MetricsHandlers {
     );
   }
 
-  /// GET /api/tenants/<id>/metrics/timeseries - Get time-series data
+  /// `GET /api/tenants/<id>/metrics/timeseries` - Get time-series data
   Future<Response> getTimeSeries(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -129,7 +129,7 @@ class MetricsHandlers {
     );
   }
 
-  /// GET /api/tenants/<id>/metrics/routes - Get per-route metrics
+  /// `GET /api/tenants/<id>/metrics/routes` - Get per-route metrics
   Future<Response> getRouteMetrics(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -155,7 +155,7 @@ class MetricsHandlers {
     );
   }
 
-  /// GET /api/tenants/<id>/metrics/errors - Get recent errors
+  /// `GET /api/tenants/<id>/metrics/errors` - Get recent errors
   Future<Response> getErrors(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -175,7 +175,7 @@ class MetricsHandlers {
     );
   }
 
-  /// DELETE /api/tenants/<id>/metrics - Delete tenant metrics
+  /// `DELETE /api/tenants/<id>/metrics` - Delete tenant metrics
   Future<Response> deleteMetrics(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;

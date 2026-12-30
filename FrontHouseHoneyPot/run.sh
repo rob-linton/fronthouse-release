@@ -1,1 +1,1 @@
-docker run -p 5000:5000 --env-file .env fronthouse-honeypot
+docker run -p 127.0.0.1:5000:5000 --env-file .env fronthouse-honeypot

@@ -335,23 +335,23 @@ class _TenantDetailScreenState extends ConsumerState<TenantDetailScreen>
     final statuses = ['active', 'suspended', 'pending', 'archived'];
     final result = await showDialog<String>(
       context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Change Status'),
-        children: statuses.map((status) {
-          return SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, status),
-            child: Row(
-              children: [
-                Radio<String>(
-                  value: status,
-                  groupValue: tenant.status,
-                  onChanged: (_) => Navigator.pop(context, status),
-                ),
-                Text(status[0].toUpperCase() + status.substring(1)),
-              ],
-            ),
-          );
-        }).toList(),
+      builder: (context) => RadioGroup<String>(
+        groupValue: tenant.status,
+        onChanged: (status) => Navigator.pop(context, status),
+        child: SimpleDialog(
+          title: const Text('Change Status'),
+          children: statuses.map((status) {
+            return SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, status),
+              child: Row(
+                children: [
+                  Radio<String>(value: status),
+                  Text(status[0].toUpperCase() + status.substring(1)),
+                ],
+              ),
+            );
+          }).toList(),
+        ),
       ),
     );
 

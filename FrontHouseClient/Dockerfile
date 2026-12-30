@@ -38,8 +38,8 @@ RUN apt-get update && \
 
 COPY --from=build /app/out/ ./
 COPY FrontHouseClient/redis.conf /etc/redis/redis.conf
-COPY FrontHouseClient/certs ./certs-initial
-COPY FrontHouseClient/env-production .env
+
+# Inject settings and mount certificates at runtime.
 
 RUN rm -f *.dbg
 RUN rm -f *.pdb

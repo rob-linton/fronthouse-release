@@ -58,7 +58,6 @@ try
 	.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
 	{
 		AllowAutoRedirect = false,
-		ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator,
 		MaxConnectionsPerServer = 100
 	});
 	

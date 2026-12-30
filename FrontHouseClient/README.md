@@ -6,6 +6,16 @@
 
 ---
 
+## Container setup boundaries
+
+The [Compose example](docker-compose.yml) publishes ports on host loopback and uses an example image name. Supply settings at runtime through a protected `.fronthouse-env` file using [.env-example](.env-example) as a list of settings. If you provide a certificate file, mount it in the certificate volume and set `SSL_CERT_PATH` and `SSL_CERT_PASSWORD`. Keep certificates and production settings outside the Docker build context.
+
+The combined container starts the ACME helper only when `ENABLE_ACME=true`. It can contact the live certificate authority. Leave it off for local tests. Issuance also requires `DOMAIN`, `EMAIL` and `SSL_CERT_PASSWORD`, correctly routed HTTP challenges and writable certificate storage. The standalone ACME image starts the challenge service directly.
+
+Arrange permissions for the shared CRS and audit volumes before startup. Give ModSecurity read access to the rules and write access to its audit directory. The startup script no longer changes permissions recursively. The .NET proxy uses platform certificate validation for upstream TLS. Install any private test CA in the container trust store.
+
+The feature list below describes the original service design. The [Rust loopback checks](../fh-client/docs/operations.md#verification) cover a separate implementation.
+
 ## 📦 Summary
 
 - ⚡ HTTP(S) + WebSocket + gRPC reverse proxy

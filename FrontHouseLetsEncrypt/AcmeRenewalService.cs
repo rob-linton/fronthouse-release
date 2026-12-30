@@ -13,7 +13,7 @@ public class AcmeRenewalService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        string Domain = Environment.GetEnvironmentVariable("DOMAIN") ?? "yourdomain.com";
+        string Domain = Environment.GetEnvironmentVariable("DOMAIN") ?? throw new InvalidOperationException("Set DOMAIN before issuing certificates.");
         while (!stoppingToken.IsCancellationRequested)
         {
             try

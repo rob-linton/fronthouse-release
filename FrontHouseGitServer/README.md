@@ -38,6 +38,12 @@ GIT_MAIN_BUCKET_NAME=S3 bucket
 - `GIT_AWS_REGION`: The AWS region where your S3 bucket is located.
 - `GIT_MAIN_BUCKET_NAME`: The name of your main S3 bucket.
 
+## Tenant access
+
+Keep this prototype on a private test network with TLS and an access-controlled ingress. For an existing tenant, supply its token through the `X-Access-Token` request header. Older examples put tokens in the URL. The server now rejects that form. Keep credentials out of shell history, saved remotes, traces and build logs.
+
+First-push enrolment is disabled by default. Only enable `GIT_ALLOW_ENROLMENT=true` in an isolated, administrator-controlled setup. Any client that can reach that setup can create a new tenant. Turn the setting off after provisioning. The administrator retrieves the generated token from the protected `<tenant>/token.txt` object in S3 and delivers it through a separate secure channel. Restrict read access to that object.
+
 ## Running the Application
 
 To run the application, use the following command:

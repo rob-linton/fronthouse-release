@@ -46,7 +46,7 @@ The [design notes](fh-client/docs/design.md) explain when a request may be retri
 
 The demo and CI exercise the Rust HTTP path. They leave the Flutter and .NET services, TLS termination, WebSocket interoperability, tenant isolation and production capacity unverified. Read the [deployment boundaries](fh-client/docs/design.md#deployment-boundaries) and [admin notes](fh-admin/README.md) before connecting other components.
 
-The other services include deployment scripts, public listener settings and cloud integrations. Some scripts publish container images. Treat the component guides as engineering references. Use isolated test resources, keep secrets outside Git and avoid running service startup or publishing scripts for the loopback demo.
+The other services include deployment scripts, public listener settings and cloud integrations. Some scripts publish container images. The [container setup notes](FrontHouseClient/README.md#container-setup-boundaries) cover certificate storage and ACME. The [Git service notes](FrontHouseGitServer/README.md#tenant-access) cover enrolment and token handling. Treat the component guides as engineering references. Use isolated test resources, keep secrets outside Git and avoid running service startup or publishing scripts for the loopback demo.
 
 ## History and licensing
 

@@ -39,7 +39,7 @@ Future<void> startServer(ServerConfig config) async {
   // Initialize services
   final redisService = RedisService(config.redisUrl);
   await redisService.connect();
-  print('Connected to Redis');
+  stdout.writeln('Connected to Redis');
 
   final authService = AuthService(
     redisService: redisService,
@@ -200,7 +200,7 @@ Future<void> startServer(ServerConfig config) async {
     config.port,
   );
 
-  print('Server running on http://localhost:${server.port}');
+  stdout.writeln('Server running on http://localhost:${server.port}');
 
   if (config.autoOpen) {
     final url = 'http://localhost:${server.port}';
@@ -215,7 +215,7 @@ Future<void> startServer(ServerConfig config) async {
 
   // Handle shutdown
   ProcessSignal.sigint.watch().listen((_) async {
-    print('\nShutting down...');
+    stdout.writeln('\nShutting down...');
     await redisService.close();
     await server.close();
     exit(0);

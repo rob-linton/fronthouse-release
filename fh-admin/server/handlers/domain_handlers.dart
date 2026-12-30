@@ -103,7 +103,7 @@ class DomainHandlers {
     }
   }
 
-  /// GET /api/domains/<domain> - Get domain details
+  /// `GET /api/domains/<domain>` - Get domain details
   Future<Response> get(Request request, String domain) async {
     final tenantId = await redisService.get('fh:domain:$domain');
     if (tenantId == null) {
@@ -126,7 +126,7 @@ class DomainHandlers {
     );
   }
 
-  /// DELETE /api/domains/<domain> - Release domain
+  /// `DELETE /api/domains/<domain>` - Release domain
   Future<Response> delete(Request request, String domain) async {
     final tenantId = await redisService.get('fh:domain:$domain');
     if (tenantId == null) {
@@ -149,7 +149,7 @@ class DomainHandlers {
     );
   }
 
-  /// POST /api/domains/<domain>/verify - Initiate DNS verification
+  /// `POST /api/domains/<domain>/verify` - Initiate DNS verification
   Future<Response> initiateVerify(Request request, String domain) async {
     final tenantId = await redisService.get('fh:domain:$domain');
     if (tenantId == null) {

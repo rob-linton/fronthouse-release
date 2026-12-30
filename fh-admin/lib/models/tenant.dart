@@ -130,17 +130,11 @@ class TenantRoute {
   });
 
   factory TenantRoute.fromJson(Map<String, dynamic> json) {
-    print('[DEBUG] TenantRoute.fromJson - json keys: ${json.keys.toList()}');
-    print('[DEBUG] TenantRoute.fromJson - upstreams raw: ${json['upstreams']}');
-    print('[DEBUG] TenantRoute.fromJson - upstreams type: ${json['upstreams']?.runtimeType}');
-
     final upstreamsList = json['upstreams'] as List<dynamic>?;
     final parsedUpstreams = upstreamsList
             ?.map((u) => Upstream.fromJson(u as Map<String, dynamic>))
             .toList() ??
         [];
-
-    print('[DEBUG] TenantRoute.fromJson - parsed ${parsedUpstreams.length} upstreams');
 
     return TenantRoute(
       id: json['id'] as String,
@@ -202,8 +196,6 @@ class Upstream {
   });
 
   factory Upstream.fromJson(Map<String, dynamic> json) {
-    print('[DEBUG] Upstream.fromJson - json: $json');
-    print('[DEBUG] Upstream.fromJson - weight type: ${json['weight']?.runtimeType}');
     return Upstream(
       url: json['url'] as String,
       weight: _toInt(json['weight']) ?? 100,

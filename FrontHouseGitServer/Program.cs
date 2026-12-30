@@ -61,7 +61,7 @@ app.MapGet("/{repo}/info/refs", async (HttpContext ctx, string repo) =>
 		await Helper.WritePacketLine(response, "# service=git-receive-pack\n");
 		await Helper.WriteFlushPacket(response);
 
-		var sha = allRefs.TryGetValue("refs/heads/{repo}", out var refSha)
+		var sha = allRefs.TryGetValue($"refs/heads/{repo}", out var refSha)
 			? refSha
 			: "0000000000000000000000000000000000000000";
 
@@ -90,11 +90,9 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 	tempDir = Path.Combine(tempDir, Guid.NewGuid().ToString());
 	Console.WriteLine($"[TempDir] {tempDir}");
 
-	string[] bits = tenantId.Split(':');
-	tenantId = bits[0];
-	string token = bits.Length > 1 ? bits[1] : string.Empty;
+	// Credentials do not belong in URLs, shell histories or Git remote settings.
+	var token = ctx.Request.Headers["X-Access-Token"].ToString();
 
-	//Console.WriteLine( $"AUTH {tenantId}:{token}");
 	// Sanitize tenantId
 	if (tenantId.Length > 63 || !Regex.IsMatch(tenantId, @"^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"))
 	{
@@ -145,7 +143,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		if (folderExists)
 		{
 			// Check for X-Access-Token header
-			if (token == "")
+			if (string.IsNullOrWhiteSpace(token))
 			{
 				await Helper.WriteGitErrorSideBand(ctx, "Missing or invalid X-Access-Token.");
 				return;
@@ -160,9 +158,13 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 		}
 		else
 		{
-			// Generate a new token
+			// Initial enrolment is deliberately off on a fresh installation.
+			if (!string.Equals(Environment.GetEnvironmentVariable("GIT_ALLOW_ENROLMENT"), "true", StringComparison.OrdinalIgnoreCase))
+			{
+				await Helper.WriteGitErrorSideBand(ctx, "Tenant enrolment is disabled.");
+				return;
+			}
 			storedToken = Helper.GenerateToken(32);
-			Console.WriteLine($"[Token] Generated token for '{tenantId}': {storedToken}");
 			tokenGenerated = true;
 
 			// Store the token in the S3 bucket
@@ -190,12 +192,7 @@ app.MapPost("/{tenantId}/git-receive-pack", async (HttpContext ctx, string tenan
 
 		if (tokenGenerated)
 		{
-			await Helper.WriteGitLogSideBandSeperator(ctx);
-			await Helper.WriteGitLogSideBand(ctx, $"[Token] Generated token for '{tenantId}': {storedToken}");
-			await Helper.WriteGitLogSideBand(ctx, $"Please record this for future access to this tenant");
-			await Helper.WriteGitLogSideBand(ctx, $"Append onto the tenant name. eg.");
-			await Helper.WriteGitLogSideBand(ctx, $"git push https://git.example.invalid/{tenantId}:{storedToken}");
-			//await Helper.WriteGitLogSideBandSeperator(ctx);
+			await Helper.WriteGitLogSideBand(ctx, "Tenant enrolled. Obtain the token from the administrator for later pushes.");
 		}
 
 		// Proceed with the existing logic

@@ -104,10 +104,9 @@ class Program
 			using (StreamReader reader = new StreamReader(fs, Encoding.UTF8))
 			{
 				fs.Seek(filePositions[filePath], SeekOrigin.Begin);
-				string newLine;
+				string? newLine;
 				while ((newLine = reader.ReadLine()) != null)
 				{
-					Console.WriteLine($"[{Path.GetFileName(filePath)}] {newLine}");
 					await SendToKinesis(filePath, newLine);
 				}
 				filePositions[filePath] = fs.Position; // Update last read position

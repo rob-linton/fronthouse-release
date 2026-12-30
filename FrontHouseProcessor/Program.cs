@@ -171,7 +171,6 @@ namespace KinesisRedisLookupApp
 
 				string redisConnection = Environment.GetEnvironmentVariable("REDIS_CONNECTION")
 					?? throw new InvalidOperationException("REDIS_CONNECTION not set");
-				Console.WriteLine($"Using Redis connection: {redisConnection}");
 
 				string kinesisStream = Environment.GetEnvironmentVariable("KINESIS_STREAM")
 					?? throw new InvalidOperationException("KINESIS_STREAM not set");

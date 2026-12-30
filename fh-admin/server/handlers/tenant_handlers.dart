@@ -95,7 +95,7 @@ class TenantHandlers {
     }
   }
 
-  /// GET /api/tenants/<id> - Get tenant details
+  /// `GET /api/tenants/<id>` - Get tenant details
   Future<Response> get(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -143,7 +143,7 @@ class TenantHandlers {
     return domains.toList();
   }
 
-  /// PUT /api/tenants/<id> - Update tenant
+  /// `PUT /api/tenants/<id>` - Update tenant
   Future<Response> update(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -185,7 +185,7 @@ class TenantHandlers {
     }
   }
 
-  /// DELETE /api/tenants/<id> - Delete tenant (cascade)
+  /// `DELETE /api/tenants/<id>` - Delete tenant (cascade)
   Future<Response> delete(Request request, String id) async {
     final accessCheck = checkSuperAdmin(request);
     if (accessCheck != null) return accessCheck;
@@ -220,7 +220,7 @@ class TenantHandlers {
     );
   }
 
-  /// PUT /api/tenants/<id>/password - Update password
+  /// `PUT /api/tenants/<id>/password` - Update password
   Future<Response> updatePassword(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -245,7 +245,7 @@ class TenantHandlers {
     }
   }
 
-  /// PUT /api/tenants/<id>/status - Update status
+  /// `PUT /api/tenants/<id>/status` - Update status
   Future<Response> updateStatus(Request request, String id) async {
     final accessCheck = checkSuperAdmin(request);
     if (accessCheck != null) return accessCheck;
@@ -270,7 +270,7 @@ class TenantHandlers {
     }
   }
 
-  /// PUT /api/tenants/<id>/enabled - Enable/disable tenant
+  /// `PUT /api/tenants/<id>/enabled` - Enable/disable tenant
   Future<Response> updateEnabled(Request request, String id) async {
     final accessCheck = checkSuperAdmin(request);
     if (accessCheck != null) return accessCheck;

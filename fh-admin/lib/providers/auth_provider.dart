@@ -1,6 +1,5 @@
-import 'dart:html' as html;
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:web/web.dart' as web;
 
 import '../services/api_client.dart';
 
@@ -41,7 +40,7 @@ class AuthState {
 final apiClientProvider = Provider<ApiClient>((ref) {
   // In production, backend serves Flutter web, so same origin works
   // In development, Flutter runs on port 3000, backend on port 8888
-  final origin = html.window.location.origin;
+  final origin = web.window.location.origin;
   final baseUrl = origin.contains(':3000')
       ? origin.replaceFirst(':3000', ':8888')
       : origin;
@@ -57,7 +56,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<void> _restoreSession() async {
-    final token = html.window.localStorage['fh_admin_token'];
+    final token = web.window.localStorage.getItem('fh_admin_token');
     if (token != null && token.isNotEmpty) {
       state = state.copyWith(isLoading: true);
       apiClient.setToken(token);
@@ -71,7 +70,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         );
       } catch (e) {
         // Token invalid, clear it
-        html.window.localStorage.remove('fh_admin_token');
+        web.window.localStorage.removeItem('fh_admin_token');
         apiClient.setToken(null);
         state = const AuthState();
       }
@@ -86,7 +85,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final token = result['token'] as String;
 
       // Store token
-      html.window.localStorage['fh_admin_token'] = token;
+      web.window.localStorage.setItem('fh_admin_token', token);
       apiClient.setToken(token);
 
       state = AuthState(
@@ -113,7 +112,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final token = result['token'] as String;
 
       // Store token
-      html.window.localStorage['fh_admin_token'] = token;
+      web.window.localStorage.setItem('fh_admin_token', token);
       apiClient.setToken(token);
 
       state = AuthState(
@@ -139,7 +138,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       // Ignore errors on logout
     }
 
-    html.window.localStorage.remove('fh_admin_token');
+    web.window.localStorage.removeItem('fh_admin_token');
     apiClient.setToken(null);
     state = const AuthState();
   }

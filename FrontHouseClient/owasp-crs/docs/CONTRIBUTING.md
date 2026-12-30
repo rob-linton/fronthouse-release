@@ -1,5 +1,7 @@
 # Contribution Guidelines
 
+> FrontHouse edit. The approved tags link points to OWASP CRS 4.14.0 upstream because this distribution omits the utility directory.
+
 **Note:** An HTML version of these guidelines can be found on the CRS documentation site at https://coreruleset.org/docs/development/contribution_guidelines/
 
 > The CRS project values third party contributions. To make the contribution process as easy as possible, a helpful set of contribution guidelines are in place which all contributors and developers are asked to adhere to.
@@ -92,7 +94,7 @@ instead of
 ```
 SecRule ARGS "foo" "id:1,phase:1,pass,t:none"
 ```
- * Only the tags listed in the [util/APPROVED_TAGS](util/APPROVED_TAGS) file can be added to a rule. If you want to add a new tag, you **must** add it to this file.
+ * Only the tags listed in the [util/APPROVED_TAGS](https://github.com/coreruleset/coreruleset/blob/v4.14.0/util/APPROVED_TAGS) file can be added to a rule. If you want to add a new tag, you **must** add it to this file.
 
 ## Variable Naming Conventions
 

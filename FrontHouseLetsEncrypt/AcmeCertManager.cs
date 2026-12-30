@@ -11,8 +11,8 @@ using System;
 public class AcmeCertManager
 {
     private readonly ChallengeStore _store;
-    private readonly string Domain = Environment.GetEnvironmentVariable("DOMAIN") ?? "yourdomain.com";
-    private readonly string Email = Environment.GetEnvironmentVariable("EMAIL") ?? "admin@example.invalid";
+    private readonly string Domain = Environment.GetEnvironmentVariable("DOMAIN") ?? throw new InvalidOperationException("Set DOMAIN before issuing certificates.");
+    private readonly string Email = Environment.GetEnvironmentVariable("EMAIL") ?? throw new InvalidOperationException("Set EMAIL before issuing certificates.");
 
     public AcmeCertManager(ChallengeStore store)
     {
@@ -22,8 +22,6 @@ public class AcmeCertManager
     public async Task GetOrRenewCertificateAsync()
     {
         Console.WriteLine("LetsEncrypt: Getting cert for " + Domain + "...");
-        // show email and domain
-        Console.WriteLine("LetsEncrypt: Email: " + Email);
 
         var certFile = Environment.GetEnvironmentVariable("SSL_CERT_PATH") ?? "./certs/proxy.pfx";
         var certPassword = Environment.GetEnvironmentVariable("SSL_CERT_PASSWORD") ?? throw new InvalidOperationException("Set SSL_CERT_PASSWORD before issuing certificates.");
@@ -56,7 +54,6 @@ public class AcmeCertManager
 
         _store.Save(http.Token, http.KeyAuthz);
 
-        Console.WriteLine($"LetsEncrypt: Challenge: http://{Domain}/.well-known/acme-challenge/{http.Token}");
 
         await http.Validate();
         int count = 0;

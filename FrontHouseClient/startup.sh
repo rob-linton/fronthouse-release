@@ -1,43 +1,22 @@
 #!/bin/bash
+set -eu
 
-# Ensure certs folder exists
-mkdir -p ./certs
-mkdir -p ./redis
-mkdir -p ./owasp
-mkdir -p ./logs
-
-# Copy existing certs if volume is empty
-if [ -z "$(ls -A ./certs)" ]; then
-    echo "Certs volume empty. Populating initial certs..."
-    cp -r ./certs-initial/* ./certs/
-else
-    echo "Certs volume already populated."
-fi
-
-# === Start periodic permission fix ===
-(
-  while true; do
-    chmod -R 777 ./owasp
-    sleep 30
-  done
-) &
-
-# === Start periodic permission fix ===
-(
-  while true; do
-    chmod -R 777 ./logs
-    sleep 30
-  done
-) &
+# Certificates come from a runtime volume. The shared rules and audit directories
+# need matching group ownership for the proxy and ModSecurity containers.
+umask 027
+mkdir -p ./certs ./redis ./owasp ./logs
 
 # Start Redis
 redis-server /etc/redis/redis.conf &
 
 # Start FrontHouseLetsEncrypt
-./FrontHouseLetsEncrypt &
+if [[ "${ENABLE_ACME:-false}" == "true" ]]; then
+    : "${DOMAIN:?Set DOMAIN for ACME}" "${EMAIL:?Set EMAIL for ACME}" "${SSL_CERT_PASSWORD:?Set SSL_CERT_PASSWORD for ACME}"
+    ./FrontHouseLetsEncrypt &
+fi
 
 # Start FrontHouseTestApi
 ./FrontHouseTestApi &
 
 # Start FrontHouseClient
-./FrontHouseClient
+exec ./FrontHouseClient

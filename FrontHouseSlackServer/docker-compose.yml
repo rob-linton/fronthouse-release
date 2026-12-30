@@ -4,7 +4,7 @@ services:
     image: registry.invalid/example/fronthouse-slack-server
     container_name: fronthouse-slack-server
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     env_file:
       - .env
     restart: unless-stopped

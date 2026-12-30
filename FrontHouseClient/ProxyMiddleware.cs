@@ -524,14 +524,10 @@ public class ProxyMiddleware
 		// Configure WebSocket options
 		clientWebSocket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
 		
-		// Configure TLS
-		ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
-		ServicePointManager.ServerCertificateValidationCallback = (sender, certificate, chain, errors) => true;
-
+		// Use the platform TLS defaults and normal upstream certificate validation.
 		try
 		{
 			Console.WriteLine($"🤝 Attempting WebSocket connection to {targetUrl}...");
-			Console.WriteLine($"  Using TLS 1.2/1.3 with custom certificate validation");
 			
 			using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 			await clientWebSocket.ConnectAsync(new Uri(targetUrl), cts.Token);

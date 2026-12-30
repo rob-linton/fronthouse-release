@@ -17,7 +17,7 @@ class ConfigHandlers {
     required this.authService,
   });
 
-  /// GET /api/tenants/<id>/config - Get config overrides
+  /// `GET /api/tenants/<id>/config` - Get config overrides
   Future<Response> getConfig(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -30,7 +30,7 @@ class ConfigHandlers {
     );
   }
 
-  /// PUT /api/tenants/<id>/config - Update config
+  /// `PUT /api/tenants/<id>/config` - Update config
   Future<Response> updateConfig(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -57,7 +57,7 @@ class ConfigHandlers {
     }
   }
 
-  /// GET /api/tenants/<id>/quota - Get quotas
+  /// `GET /api/tenants/<id>/quota` - Get quotas
   Future<Response> getQuota(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -70,7 +70,7 @@ class ConfigHandlers {
     );
   }
 
-  /// PUT /api/tenants/<id>/quota - Update quotas
+  /// `PUT /api/tenants/<id>/quota` - Update quotas
   Future<Response> updateQuota(Request request, String id) async {
     final accessCheck = checkSuperAdmin(request);
     if (accessCheck != null) return accessCheck;
@@ -96,7 +96,7 @@ class ConfigHandlers {
     }
   }
 
-  /// GET /api/tenants/<id>/metadata - Get metadata
+  /// `GET /api/tenants/<id>/metadata` - Get metadata
   Future<Response> getMetadata(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -109,7 +109,7 @@ class ConfigHandlers {
     );
   }
 
-  /// PUT /api/tenants/<id>/metadata - Update metadata
+  /// `PUT /api/tenants/<id>/metadata` - Update metadata
   Future<Response> updateMetadata(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -135,7 +135,7 @@ class ConfigHandlers {
     }
   }
 
-  /// GET /api/tenants/<id>/apikeys - List API keys
+  /// `GET /api/tenants/<id>/apikeys` - List API keys
   Future<Response> listApiKeys(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -163,7 +163,7 @@ class ConfigHandlers {
     );
   }
 
-  /// POST /api/tenants/<id>/apikeys - Create API key
+  /// `POST /api/tenants/<id>/apikeys` - Create API key
   Future<Response> createApiKey(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -204,7 +204,7 @@ class ConfigHandlers {
     }
   }
 
-  /// DELETE /api/tenants/<id>/apikeys/<kid> - Delete API key
+  /// `DELETE /api/tenants/<id>/apikeys/<kid>` - Delete API key
   Future<Response> deleteApiKey(Request request, String id, String kid) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
@@ -227,7 +227,7 @@ class ConfigHandlers {
     );
   }
 
-  /// GET /api/tenants/<id>/audit - Get audit log
+  /// `GET /api/tenants/<id>/audit` - Get audit log
   Future<Response> getAuditLog(Request request, String id) async {
     final accessCheck = checkTenantAccess(request, id);
     if (accessCheck != null) return accessCheck;
