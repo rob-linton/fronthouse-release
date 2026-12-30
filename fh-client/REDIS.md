@@ -1,6 +1,6 @@
 # Redis Data Model
 
-This document describes the complete Redis data model used by fh-client for configuration, routing, and metrics.
+> Historical platform reference from December 2025. The standalone proxy only consumes a subset of these keys. For a local run, keep Redis disabled and follow the [operations guide](docs/operations.md). Do not apply the administration examples to a live database.
 
 ---
 
